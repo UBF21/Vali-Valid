@@ -40,7 +40,8 @@
     "typecheck": "tsc --noEmit",
     "prepublishOnly": "npm run build",
     "test": "vitest run",
-    "bench": "tsx bench/parse.bench.ts"
+    "bench": "tsx bench/parse.bench.ts",
+    "size": "size-limit"
   },
   "keywords": [
     "typescript",
@@ -70,7 +71,9 @@
     "node": ">=14.0.0"
   },
   "devDependencies": {
+    "@size-limit/preset-small-lib": "^14.2.0",
     "@vitest/coverage-v8": "^2.1.9",
+    "size-limit": "^14.2.0",
     "tinybench": "^6.2.2",
     "tsup": "^8.0.0",
     "tsx": "^4.23.15",
