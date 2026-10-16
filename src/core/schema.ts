@@ -7,11 +7,15 @@ import { createNullableSchema } from '../modifiers/nullable';
 import { createNullishSchema } from '../modifiers/nullish';
 import { createDefaultSchema } from '../modifiers/default';
 import { createCatchSchema } from '../modifiers/catch';
+import { createTransformSchema } from '../modifiers/transform';
+import { createPipeSchema } from '../modifiers/pipe';
 import type { OptionalSchemaType } from '../modifiers/optional';
 import type { NullableSchemaType } from '../modifiers/nullable';
 import type { NullishSchemaType } from '../modifiers/nullish';
 import type { DefaultSchemaType } from '../modifiers/default';
 import type { CatchSchemaType } from '../modifiers/catch';
+import type { TransformFn, TransformSchemaType } from '../modifiers/transform';
+import type { PipeSchemaType } from '../modifiers/pipe';
 
 export type MessageArg = string | undefined;
 
@@ -124,6 +128,30 @@ export abstract class Schema<Output = unknown, Input = Output> {
   catch(fallback: Output | (() => Output)): CatchSchemaType<this> {
     return new CatchSchemaClass(this, fallback) as unknown as CatchSchemaType<this>;
   }
+
+  refine(fn: (value: Output) => boolean, msg?: MessageArg): this {
+    return this._check('refine', (v) => fn(v), msg);
+  }
+
+  superRefine(fn: (value: Output, ctx: ParseContext) => void): this {
+    this._checks.push({
+      code: 'superRefine',
+      validate: (v: Output, ctx: ParseContext) => {
+        const before = ctx.issues.length;
+        fn(v, ctx);
+        return ctx.issues.length === before; // false ⇒ _parse's generic loop won't double-report; superRefine reports via ctx directly
+      },
+    });
+    return this;
+  }
+
+  transform<U>(fn: TransformFn<Output, U>): TransformSchemaType<this, U> {
+    return new TransformSchemaClass(this, fn) as unknown as TransformSchemaType<this, U>;
+  }
+
+  pipe<U>(target: Schema<U, any>): PipeSchemaType<this, Schema<U, any>> {
+    return new PipeSchemaClass(this, target) as unknown as PipeSchemaType<this, Schema<U, any>>;
+  }
 }
 
 // Create modifier classes at module scope to avoid circular imports
@@ -132,3 +160,5 @@ const NullableSchemaClass = createNullableSchema(Schema);
 const NullishSchemaClass = createNullishSchema(Schema);
 const DefaultSchemaClass = createDefaultSchema(Schema);
 const CatchSchemaClass = createCatchSchema(Schema);
+const TransformSchemaClass = createTransformSchema(Schema);
+const PipeSchemaClass = createPipeSchema(Schema);
