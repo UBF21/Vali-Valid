@@ -37,6 +37,12 @@ export abstract class Schema<Output = unknown, Input = Output> {
     return this;
   }
 
+  protected _checkAsync(code: string, fn: (value: Output, ctx: ParseContext) => Promise<boolean>, msg?: MessageArg, params?: Record<string, unknown>): this {
+    this._checks.push({ code, validate: fn, msg, params, async: true });
+    this._hasAsyncFlag = true;
+    return this;
+  }
+
   parse(input: unknown): Output {
     if (this._hasAsync) {
       throw new Error('[vali-valid] This schema has async rules; use parseAsync() instead.');
@@ -55,6 +61,24 @@ export abstract class Schema<Output = unknown, Input = Output> {
     }
     const ctx = createRootContext(input, options);
     const result = this._parse(input, ctx);
+    if (result.status === 'invalid' || ctx.issues.length > 0) {
+      return { success: false, error: new ValiValidError(ctx.issues, input) };
+    }
+    return { success: true, data: (result as { status: 'valid'; value: Output }).value };
+  }
+
+  async parseAsync(input: unknown): Promise<Output> {
+    const ctx = createRootContext(input, undefined, true);
+    const result = await (this._parse(input, ctx) as ParseResult<Output> | Promise<ParseResult<Output>>);
+    if (result.status === 'invalid' || ctx.issues.length > 0) {
+      throw new ValiValidError(ctx.issues, input);
+    }
+    return (result as { status: 'valid'; value: Output }).value;
+  }
+
+  async safeParseAsync(input: unknown, options?: ParseOptions): Promise<SafeParseResult<Output>> {
+    const ctx = createRootContext(input, options, true);
+    const result = await (this._parse(input, ctx) as ParseResult<Output> | Promise<ParseResult<Output>>);
     if (result.status === 'invalid' || ctx.issues.length > 0) {
       return { success: false, error: new ValiValidError(ctx.issues, input) };
     }
