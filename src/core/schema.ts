@@ -152,6 +152,14 @@ export abstract class Schema<Output = unknown, Input = Output> {
   pipe<U>(target: Schema<U, any>): PipeSchemaType<this, Schema<U, any>> {
     return new PipeSchemaClass(this, target) as unknown as PipeSchemaType<this, Schema<U, any>>;
   }
+
+  brand<B extends string>(): Schema<import('../modifiers/brand').Brand<Output, B>, Input> {
+    return this as unknown as Schema<import('../modifiers/brand').Brand<Output, B>, Input>;
+  }
+
+  readonly(): Schema<Readonly<Output>, Input> {
+    return this as unknown as Schema<Readonly<Output>, Input>;
+  }
 }
 
 // Create modifier classes at module scope to avoid circular imports
