@@ -8,11 +8,17 @@ export function createDefaultSchema(SchemaClass: typeof SchemaBase) {
       super();
       (this as any)._hasAsyncFlag = inner._hasAsync;
     }
-    _parse(input: unknown, ctx: ParseContext): ParseResult<any> {
+    // See post-ship audit fix 2 — must run `.refine()`/`.superRefine()`/`.check()` added to THIS
+    // wrapper. Checks run against the FINAL resolved value (the substituted default included) —
+    // a refine chained after `.default(x)` is reasonably expected to apply to whatever value the
+    // schema actually produces, same as every other container schema in this codebase.
+    _parse(input: unknown, ctx: ParseContext): ParseResult<any> | Promise<ParseResult<any>> {
       const resolved = input === undefined
         ? (typeof this.defaultValue === 'function' ? (this.defaultValue as () => S['_output'])() : this.defaultValue)
         : input;
-      return this.inner._parse(resolved, ctx);
+      const result = this.inner._parse(resolved, ctx);
+      const applyOwn = (r: ParseResult<any>) => (r.status === 'invalid' ? r : (this as any).runOwnChecks((r as any).value, ctx));
+      return result instanceof Promise ? result.then(applyOwn) : applyOwn(result);
     }
   };
 }

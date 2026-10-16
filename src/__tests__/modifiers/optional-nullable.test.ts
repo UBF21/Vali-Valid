@@ -32,4 +32,33 @@ describe('optional/nullable/nullish wrappers', () => {
     expect(s.safeParse(null)).toEqual({ success: true, data: null });
     expect(s.safeParse(undefined)).toEqual({ success: true, data: undefined });
   });
+
+  // post-ship audit fix 2 — .refine()/.superRefine() chained after optional()/nullable()/nullish()
+  // were silent no-ops: _parse() delegated straight to the inner schema (or a passthrough `valid()`)
+  // without ever consulting `this._checks`.
+  it('optional().refine() still runs the refine check on defined values', () => {
+    const s = new TestString().optional().refine((v) => v !== 'bad', 'nope');
+    expect(s.safeParse('bad').success).toBe(false);
+    expect(s.safeParse('good')).toEqual({ success: true, data: 'good' });
+  });
+
+  it('optional().refine() runs the refine check against undefined too', () => {
+    const s = new TestString().optional().refine((v) => v === undefined || v.length > 1, 'too short');
+    expect(s.safeParse(undefined)).toEqual({ success: true, data: undefined });
+    expect(s.safeParse('x').success).toBe(false);
+  });
+
+  it('nullable().refine() still runs the refine check, including on the null short-circuit', () => {
+    const s = new TestString().nullable().refine((v) => v === null || v !== 'bad', 'nope');
+    expect(s.safeParse(null)).toEqual({ success: true, data: null });
+    expect(s.safeParse('bad').success).toBe(false);
+    expect(s.safeParse('good')).toEqual({ success: true, data: 'good' });
+  });
+
+  it('nullish().refine() still runs the refine check, including on the null/undefined short-circuit', () => {
+    const s = new TestString().nullish().refine((v) => v == null || v !== 'bad', 'nope');
+    expect(s.safeParse(null)).toEqual({ success: true, data: null });
+    expect(s.safeParse(undefined)).toEqual({ success: true, data: undefined });
+    expect(s.safeParse('bad').success).toBe(false);
+  });
 });

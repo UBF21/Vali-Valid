@@ -10,7 +10,11 @@ export function createCatchSchema(SchemaClass: typeof SchemaBase) {
       super();
       (this as any)._hasAsyncFlag = inner._hasAsync;
     }
-    _parse(input: unknown, _ctx: ParseContext): ParseResult<any> {
+    // See post-ship audit fix 2 — must run `.refine()`/`.superRefine()`/`.check()` added to THIS
+    // wrapper. Checks run against the FINAL value (fallback included, same reasoning as
+    // default.ts) and report through the OUTER `ctx`, never `subCtx` (whose issues are discarded
+    // once a fallback is substituted).
+    _parse(input: unknown, ctx: ParseContext): ParseResult<any> | Promise<ParseResult<any>> {
       // catch() isolates failures into its own sub-context so inner issues never
       // leak into the parent's issue list — only the fallback (or success) does.
       const subCtx = createRootContext(input);
@@ -22,7 +26,10 @@ export function createCatchSchema(SchemaClass: typeof SchemaBase) {
       // fix 4. Reading `result.status` on an unresolved Promise is always falsy, so this must
       // branch on `result instanceof Promise` BEFORE deciding fallback-vs-passthrough.
       const result = this.inner._parse(input, subCtx);
-      const decide = (r: ParseResult<any>) => (r.status === 'invalid' || subCtx.issues.length > 0 ? resolveFallback() : r);
+      const decide = (r: ParseResult<any>) => {
+        const outcome = r.status === 'invalid' || subCtx.issues.length > 0 ? resolveFallback() : r;
+        return (this as any).runOwnChecks((outcome as any).value, ctx);
+      };
       return result instanceof Promise ? result.then(decide) : decide(result);
     }
   };

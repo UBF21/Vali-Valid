@@ -22,7 +22,13 @@ export function createTransformSchema(SchemaClass: typeof SchemaBase) {
       if (innerResult.status === 'invalid') return INVALID;
       const out = this.fn(innerResult.value, ctx);
       if (out instanceof Promise) {
-        (this as any)._hasAsyncFlag = true;
+        // See post-ship audit fix 2 — do NOT set `this._hasAsyncFlag = true` here. A
+        // conditionally-async transform fn (sync for some inputs, async for others) would
+        // permanently poison the schema INSTANCE on the first call that happened to go async,
+        // making every later sync `.parse()` call throw even for inputs that never touch the
+        // async branch. `Schema.parse()`/`safeParse()`'s existing `result instanceof Promise`
+        // guard (schema.ts) already converts THIS call's unexpected Promise into a clear error
+        // without mutating any instance-level state.
         return out.then((resolved) => (resolved === ABORT ? INVALID : valid(resolved as O)));
       }
       return out === ABORT ? INVALID : valid(out as O);

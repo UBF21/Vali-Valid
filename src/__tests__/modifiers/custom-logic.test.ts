@@ -84,4 +84,15 @@ describe('refine/superRefine/transform/pipe', () => {
     const s = new TestString().transform(async (v) => v.length);
     await expect(s.parseAsync('hello')).resolves.toBe(5);
   });
+
+  // post-ship audit fix 2 — a conditionally-async transform fn permanently poisoned the schema
+  // INSTANCE: `_applyTransform` set `this._hasAsyncFlag = true` on the first call that happened
+  // to hit the async branch, so every later sync `.parse()` call threw even for inputs that never
+  // touch the async branch.
+  it('transform() with a conditionally-async fn does not permanently poison the instance after one async call', () => {
+    const s = new TestString().transform((v) => (v === 'go-async' ? Promise.resolve(v.toUpperCase()) : v.toUpperCase()));
+    expect(s.parse('hello')).toBe('HELLO');
+    expect(() => s.parse('go-async')).toThrow(/ParseAsync/i); // this call IS async — correct to throw
+    expect(s.parse('world')).toBe('WORLD'); // must NOT be poisoned by the previous async call
+  });
 });
