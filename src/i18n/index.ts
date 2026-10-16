@@ -70,20 +70,33 @@ export function getMessageForLocale(key: string, locale: Locale, params?: Record
 /** Read-only array of all supported locale codes. */
 export const SUPPORTED_LOCALES: readonly Locale[] = ['en', 'es', 'pt', 'fr', 'de'] as const;
 
+// Keys that would set `mutableMessages`'s own prototype instead of adding an own property
+// (`mutableMessages['__proto__'] = ...` resolves to `Object.prototype`, not a new entry). Thrown
+// on here (unlike the silent-drop treatment for untrusted data keys elsewhere) because a locale
+// `code` is developer-supplied at call time, not untrusted end-user input — see post-ship audit
+// fix 6.
+const UNSAFE_LOCALE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function assertSafeLocaleCode(code: string): void {
+    if (UNSAFE_LOCALE_KEYS.has(code)) {
+        throw new Error(`[vali-valid] "${code}" is not a valid locale code.`);
+    }
+}
+
 /** Registers a brand-new locale, falling back to 'en' for any key not present in `overrides`. */
 export function addLocale(code: string, overrides: Partial<MessageTable>): void {
+    assertSafeLocaleCode(code);
     mutableMessages[code] = { ...en, ...overrides } as MessageTable;
 }
 
 /** Partially overrides an existing (or new) locale's messages, keeping the rest intact. */
 export function extendLocale(code: Locale | string, overrides: Partial<MessageTable>): void {
+    assertSafeLocaleCode(code);
     mutableMessages[code] = { ...(mutableMessages[code] ?? en), ...overrides } as MessageTable;
 }
-
-const KNOWN_LOCALES = new Set(['en', 'es', 'pt', 'fr', 'de']);
 
 /** Resolves a region-qualified code (e.g. "es-MX") down to a known base language, or "en". */
 export function detectLocale(code: string): string {
     const base = code.split(/[-_]/)[0].toLowerCase();
-    return mutableMessages[base] || KNOWN_LOCALES.has(base) ? base : 'en';
+    return mutableMessages[base] ? base : 'en';
 }

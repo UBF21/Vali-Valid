@@ -170,8 +170,14 @@ export const validateBase64 = (value: string): boolean =>
 
 export const validateMACAddress = (value: string): boolean => REGEX_MAC.test(value);
 
+// Pre-check bails before the regex runs, same precedent as validateIPv6 (45) / validatePasswordStrength
+// (128) in this file — a data URI legitimately carries a base64-encoded file, so the cap is far
+// higher than those: ~350KB of URI text (~256KB decoded), enough for a real embedded image/icon
+// while still rejecting a megabytes-sized synchronous regex scan.
+const MAX_DATA_URI_LENGTH = 350_000;
+
 export const validateDataURI = (value: string): boolean =>
-  typeof value === 'string' && REGEX_DATA_URI.test(value);
+  typeof value === 'string' && value.length <= MAX_DATA_URI_LENGTH && REGEX_DATA_URI.test(value);
 
 export const validateMimeType = (value: any, allowedTypes: string[]): boolean => {
   const mimeType: string =

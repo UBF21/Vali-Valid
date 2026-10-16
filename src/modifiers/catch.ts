@@ -14,12 +14,16 @@ export function createCatchSchema(SchemaClass: typeof SchemaBase) {
       // catch() isolates failures into its own sub-context so inner issues never
       // leak into the parent's issue list — only the fallback (or success) does.
       const subCtx = createRootContext(input);
-      const result = this.inner._parse(input, subCtx);
-      if (result.status === 'invalid' || subCtx.issues.length > 0) {
+      const resolveFallback = (): any => {
         const value = typeof this.fallback === 'function' ? (this.fallback as () => S['_output'])() : this.fallback;
         return valid(value);
-      }
-      return result;
+      };
+      // The inner schema's `_parse()` may return a Promise (async checks) — see post-ship audit
+      // fix 4. Reading `result.status` on an unresolved Promise is always falsy, so this must
+      // branch on `result instanceof Promise` BEFORE deciding fallback-vs-passthrough.
+      const result = this.inner._parse(input, subCtx);
+      const decide = (r: ParseResult<any>) => (r.status === 'invalid' || subCtx.issues.length > 0 ? resolveFallback() : r);
+      return result instanceof Promise ? result.then(decide) : decide(result);
     }
   };
 }
