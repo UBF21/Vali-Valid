@@ -87,4 +87,36 @@ describe('ObjectSchema', () => {
     // `extra` dropped and never actually validated — the exact silent-corruption bug class
     // fix 2 was meant to eliminate everywhere.
   });
+
+  // Perf-fix baseline (post-ship audit): ObjectSchema._parse() skips unknown-key bookkeeping
+  // entirely in 'strip' mode with no catchall. These cover the 3 modes + catchall with NO
+  // extra keys present — the gap the existing suite above didn't exercise (it only covered
+  // each mode WITH extra keys) — plus a combined strict+invalid-field case to confirm issue
+  // counts/paths are unaffected by the optimization.
+  it('.strict() succeeds when there are no unknown keys', () => {
+    const S = object({ name: string() }).strict();
+    expect(S.safeParse({ name: 'Ana' })).toEqual({ success: true, data: { name: 'Ana' } });
+  });
+
+  it('.passthrough() with no extra keys returns exactly the known fields', () => {
+    const S = object({ name: string() }).passthrough();
+    expect(S.safeParse({ name: 'Ana' })).toEqual({ success: true, data: { name: 'Ana' } });
+  });
+
+  it('.catchall() with no extra keys returns exactly the known fields', () => {
+    const S = object({ name: string() }).catchall(number());
+    expect(S.safeParse({ name: 'Ana' })).toEqual({ success: true, data: { name: 'Ana' } });
+  });
+
+  it('.strict() with both an invalid known field AND an unknown key reports both issues', () => {
+    const S = object({ name: string().minLength(2) }).strict();
+    const result = S.safeParse({ name: 'A', extra: 1 });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues).toHaveLength(2);
+      expect(result.error.issues.map((i) => i.code)).toEqual(
+        expect.arrayContaining(['unrecognizedKeys', expect.anything()])
+      );
+    }
+  });
 });
