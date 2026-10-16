@@ -73,4 +73,18 @@ describe('ObjectSchema', () => {
     expect(S._hasAsync).toBe(true);
     expect(() => S.safeParse({ name: 'Ana', extra: 'taken' })).toThrow(/ParseAsync/i);
   });
+
+  it('.catchall() with an async catchall schema: safeParseAsync() throws the clear guard error instead of silently dropping the unvalidated key (regression — macrotask-based async validator, not an immediately-resolved microtask)', async () => {
+    registerValidatorAsync('MacrotaskCatchallHandle', {
+      asyncFn: (v: unknown) => new Promise<boolean>((resolve) => setTimeout(() => resolve(v !== 'taken'), 10)),
+    });
+    const S = object({ name: string() }).catchall(string().check('MacrotaskCatchallHandle'));
+    // Bypasses the top-level `_hasAsync` pre-check that `.safeParse()` hits (that check never
+    // reaches `_parse()` at all) — `.safeParseAsync()` calls `_parse()` directly, which is the
+    // only path that actually reaches the catchall loop's own `instanceof Promise` guard.
+    await expect(S.safeParseAsync({ name: 'Ana', extra: 'taken' })).rejects.toThrow(/ParseAsync/i);
+    // Before the fix this silently resolved to { success: true, data: { name: 'Ana' } } with
+    // `extra` dropped and never actually validated — the exact silent-corruption bug class
+    // fix 2 was meant to eliminate everywhere.
+  });
 });

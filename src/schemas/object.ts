@@ -75,6 +75,9 @@ export class ObjectSchema<S extends Shape> extends Schema<InferShapeOutput<S>> {
         for (const k of unknownKeys) {
           if (UNSAFE_KEYS.has(k)) continue;
           const r = withPathSegment(ctx, k, () => this._catchallSchema!._parse(record[k], ctx));
+          if (r instanceof Promise) {
+            throw new Error('[vali-valid] Async field in a sync object parse — use parseAsync().');
+          }
           if (r.status === 'invalid') anyInvalid = true; else output[k] = (r as any).value;
         }
       }
