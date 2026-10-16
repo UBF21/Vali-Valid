@@ -8,7 +8,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 ### Added
 - Schema-first API: `schema.parse()`, `.safeParse()`, `.parseAsync()`, `.safeParseAsync()`, replacing the v3 config-driven engine
 - Static type extraction: `vv.infer<T>`, `vv.input<T>`, `vv.output<T>`
-- 74 built-in validators ported as reusable predicates shared across every schema class (string, number, date, array, etc.)
+- ~60 built-in validation predicates shared across every schema class (string, number, date, array, etc.) — `RuleBuilder` from v3 is removed; use schema methods directly (e.g. `string().minLength(3)`)
 - Composition primitives: `object`, `array`, `union`, `discriminatedUnion`, `intersection`, `lazy`, plus `tuple`, `record`, `set`, `map`
 - `.when()` conditional validation chained onto any schema
 - `criteriaMode` (`'all'` | `'firstError'`) — collect every validation error in one pass instead of stopping at the first, a key differentiator vs. Zod's fail-fast default
@@ -20,7 +20,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 - Complete schema-first rewrite of the validation engine (see `MIGRATION.md` for the full upgrade path)
 
 ### Removed
-- **Breaking:** the entire v3 engine — `ValiValid`, `RuleBuilder`, `Validators` — has been removed. See `MIGRATION.md` to migrate from v3's array-config/`rule()` builder API to v4 schemas.
+- **Breaking:** the entire v3 engine — `ValiValid`, `RuleBuilder`, `Validators` — has been removed from the main entry (a narrow subset survives under `vali-valid/compat` for incremental migration). See `MIGRATION.md` to migrate from v3's array-config/`rule()` builder API to v4 schemas.
 
 ## [3.1.0] — 2026-03-24
 

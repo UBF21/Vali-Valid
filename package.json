@@ -1,7 +1,7 @@
 {
   "name": "vali-valid",
   "version": "4.0.0",
-  "description": "ValiValid — framework-agnostic TypeScript validation engine. 74 built-in validators, fluent RuleBuilder, i18n (en/es/pt/fr/de). Use with vali-valid-react, vali-valid-vue, or vali-valid-svelte.",
+  "description": "ValiValid — framework-agnostic TypeScript schema validation engine. Zod-style schema-first API (object/array/union/record/map/set/tuple/...), ~60 built-in predicates, i18n (en/es/pt/fr/de). Use with vali-valid-react, vali-valid-vue, or vali-valid-svelte.",
   "main": "dist/cjs/index.js",
   "module": "dist/esm/index.mjs",
   "types": "dist/esm/index.d.mts",
@@ -33,7 +33,9 @@
   },
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "MIGRATION.md",
+    "CHANGELOG.md"
   ],
   "scripts": {
     "build": "tsup",
