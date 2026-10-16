@@ -2,6 +2,7 @@ import { ValiValidError } from './error';
 import { createRootContext } from './context';
 import type { ParseContext } from './context';
 import type { ParseResult, SafeParseResult, ParseOptions } from './types';
+import { valid } from './types';
 
 export type MessageArg = string | undefined;
 
@@ -93,5 +94,50 @@ export abstract class Schema<Output = unknown, Input = Output> {
   meta(data: Record<string, unknown>): this {
     this._metaInfo.data = { ...this._metaInfo.data, ...data };
     return this;
+  }
+
+  optional(): OptionalSchema<this> {
+    return new OptionalSchema(this);
+  }
+
+  nullable(): NullableSchema<this> {
+    return new NullableSchema(this);
+  }
+
+  nullish(): NullishSchema<this> {
+    return new NullishSchema(this);
+  }
+}
+
+export class OptionalSchema<S extends Schema<any, any>> extends Schema<S['_output'] | undefined, S['_input'] | undefined> {
+  constructor(private inner: S) {
+    super();
+    this._hasAsyncFlag = inner._hasAsync;
+  }
+  _parse(input: unknown, ctx: ParseContext): ParseResult<S['_output'] | undefined> {
+    if (input === undefined) return valid(undefined);
+    return this.inner._parse(input, ctx) as ParseResult<S['_output'] | undefined>;
+  }
+}
+
+export class NullableSchema<S extends Schema<any, any>> extends Schema<S['_output'] | null, S['_input'] | null> {
+  constructor(private inner: S) {
+    super();
+    this._hasAsyncFlag = inner._hasAsync;
+  }
+  _parse(input: unknown, ctx: ParseContext): ParseResult<S['_output'] | null> {
+    if (input === null) return valid(null);
+    return this.inner._parse(input, ctx) as ParseResult<S['_output'] | null>;
+  }
+}
+
+export class NullishSchema<S extends Schema<any, any>> extends Schema<S['_output'] | null | undefined, S['_input'] | null | undefined> {
+  constructor(private inner: S) {
+    super();
+    this._hasAsyncFlag = inner._hasAsync;
+  }
+  _parse(input: unknown, ctx: ParseContext): ParseResult<S['_output'] | null | undefined> {
+    if (input === null || input === undefined) return valid(input as null | undefined);
+    return this.inner._parse(input, ctx) as ParseResult<S['_output'] | null | undefined>;
   }
 }
