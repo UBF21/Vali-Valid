@@ -14,12 +14,20 @@
         "default": "./dist/cjs/index.js"
       }
     },
-    "./core": {
-      "types": "./dist/esm/core.d.mts",
-      "import": "./dist/esm/core.mjs",
+    "./form": {
+      "types": "./dist/esm/form.d.mts",
+      "import": "./dist/esm/form.mjs",
       "require": {
-        "types": "./dist/cjs/core.d.ts",
-        "default": "./dist/cjs/core.js"
+        "types": "./dist/cjs/form.d.ts",
+        "default": "./dist/cjs/form.js"
+      }
+    },
+    "./compat": {
+      "types": "./dist/esm/compat.d.mts",
+      "import": "./dist/esm/compat.mjs",
+      "require": {
+        "types": "./dist/cjs/compat.d.ts",
+        "default": "./dist/cjs/compat.js"
       }
     }
   },
