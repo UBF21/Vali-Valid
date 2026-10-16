@@ -3,6 +3,25 @@
 All notable changes to vali-valid are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
+## [4.0.0] — 2026-10-16
+
+### Added
+- Schema-first API: `schema.parse()`, `.safeParse()`, `.parseAsync()`, `.safeParseAsync()`, replacing the v3 config-driven engine
+- Static type extraction: `vv.infer<T>`, `vv.input<T>`, `vv.output<T>`
+- 74 built-in validators ported as reusable predicates shared across every schema class (string, number, date, array, etc.)
+- Composition primitives: `object`, `array`, `union`, `discriminatedUnion`, `intersection`, `lazy`, plus `tuple`, `record`, `set`, `map`
+- `.when()` conditional validation chained onto any schema
+- `criteriaMode` (`'all'` | `'firstError'`) — collect every validation error in one pass instead of stopping at the first, a key differentiator vs. Zod's fail-fast default
+- i18n rewrite: named-parameter message templates (en/es/pt/fr/de), `addLocale()`, `extendLocale()`, `detectLocale()`, and SSR-safe locale override at parse time
+- New subpaths: `vali-valid/form` (`FormController`, framework-agnostic form state/validation binding) and `vali-valid/compat` (drop-in shim for v3 consumers migrating incrementally)
+- Quality infrastructure for this release: a coverage gate (≥90% via `vitest --coverage`), a bundle-size gate (`size-limit`) per entry point, and a throughput benchmark vs. Zod/Valibot (`npm run bench`)
+
+### Changed
+- Complete schema-first rewrite of the validation engine (see `MIGRATION.md` for the full upgrade path)
+
+### Removed
+- **Breaking:** the entire v3 engine — `ValiValid`, `RuleBuilder`, `Validators` — has been removed. See `MIGRATION.md` to migrate from v3's array-config/`rule()` builder API to v4 schemas.
+
 ## [3.1.0] — 2026-03-24
 
 ### Added

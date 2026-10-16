@@ -1,6 +1,6 @@
 {
   "name": "vali-valid",
-  "version": "3.1.0",
+  "version": "4.0.0",
   "description": "ValiValid — framework-agnostic TypeScript validation engine. 74 built-in validators, fluent RuleBuilder, i18n (en/es/pt/fr/de). Use with vali-valid-react, vali-valid-vue, or vali-valid-svelte.",
   "main": "dist/cjs/index.js",
   "module": "dist/esm/index.mjs",
