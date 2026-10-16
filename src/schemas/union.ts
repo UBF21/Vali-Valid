@@ -51,12 +51,10 @@ export function createUnionSchema(SchemaClass: typeof SchemaBase) {
 export type UnionSchema<Members extends readonly AnySchema[]> = SchemaBase<InferUnion<Members>, InferUnion<Members>>;
 
 /**
- * Standalone factory — `union(members)` is built by chaining `.or()` across the members,
- * the same delegation trick `array(item)` uses (`item.array()`): the single construction
- * site for the union class lives in `core/schema.ts` (`UnionSchemaClass`, created once at
- * module scope), never here — this avoids a second circular-construction path.
+ * Standalone factory — re-exported from `core/schema.ts`, which holds the real value-level
+ * `UnionSchemaClass = createUnionSchema(Schema)` built at module scope (the same instance
+ * `.or()` uses). `union(members)` constructs ONE `UnionSchemaClass` with ALL members
+ * directly there — never via repeated `.or()` folding, which would nest `unionErrors`
+ * instead of keeping it flat for 3+ members.
  */
-export function union<Members extends readonly AnySchema[]>(members: Members): UnionSchema<Members> {
-  const [first, ...rest] = members;
-  return rest.reduce((acc: AnySchema, m: AnySchema) => acc.or(m), first) as unknown as UnionSchema<Members>;
-}
+export { union } from '../core/schema';

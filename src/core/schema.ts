@@ -192,3 +192,7 @@ const TransformSchemaClass = createTransformSchema(Schema);
 const PipeSchemaClass = createPipeSchema(Schema);
 const ArraySchemaClass = createArraySchema(Schema);
 const UnionSchemaClass = createUnionSchema(Schema);
+
+export function union<Members extends readonly AnySchema[]>(members: Members): UnionSchema<Members> {
+  return new UnionSchemaClass(members) as unknown as UnionSchema<Members>;
+}
