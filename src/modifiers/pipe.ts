@@ -4,7 +4,7 @@ import type { Schema as SchemaBase } from '../core/schema';
 
 export function createPipeSchema(SchemaClass: typeof SchemaBase) {
   return class PipeSchema<S extends SchemaBase<any, any>, T extends SchemaBase<any, any>> extends (SchemaClass as any) {
-    constructor(private source: S, private target: T) {
+    constructor(public source: S, public target: T) {
       super();
       (this as any)._hasAsyncFlag = source._hasAsync || target._hasAsync;
     }

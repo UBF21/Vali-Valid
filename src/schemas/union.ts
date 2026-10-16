@@ -33,7 +33,7 @@ function runUnion(members: readonly AnySchema[], input: unknown, ctx: ParseConte
 
 export function createUnionSchema(SchemaClass: typeof SchemaBase) {
   return class UnionSchema<Members extends readonly AnySchema[]> extends (SchemaClass as any) {
-    constructor(private members: Members) {
+    constructor(public members: Members) {
       super();
       (this as any)._hasAsyncFlag = members.some((m) => m._hasAsync);
     }

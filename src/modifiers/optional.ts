@@ -5,7 +5,7 @@ import type { Schema as SchemaBase } from '../core/schema';
 
 export function createOptionalSchema(SchemaClass: typeof SchemaBase) {
   return class OptionalSchema<S extends SchemaBase<any, any>> extends (SchemaClass as any) {
-    constructor(private inner: S) {
+    constructor(public inner: S) {
       super();
       (this as any)._hasAsyncFlag = inner._hasAsync;
     }

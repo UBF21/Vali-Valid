@@ -6,7 +6,7 @@ import type { Schema as SchemaBase } from '../core/schema';
 
 export function createCatchSchema(SchemaClass: typeof SchemaBase) {
   return class CatchSchema<S extends SchemaBase<any, any>> extends (SchemaClass as any) {
-    constructor(private inner: S, private fallback: S['_output'] | (() => S['_output'])) {
+    constructor(public inner: S, public fallback: S['_output'] | (() => S['_output'])) {
       super();
       (this as any)._hasAsyncFlag = inner._hasAsync;
     }

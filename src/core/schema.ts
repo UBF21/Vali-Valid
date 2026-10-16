@@ -39,9 +39,12 @@ export abstract class Schema<Output = unknown, Input = Output> {
   declare readonly _output: Output;
   declare readonly _input: Input;
 
-  protected _checks: Check[] = [];
-  protected _metaInfo: { description?: string; data?: Record<string, unknown> } = {};
-  protected _hasAsyncFlag = false;
+  /* public (not protected) — rollup-plugin-dts inlines Schema as an anonymous class expression
+     when bundling multiple entries, and TS4094 forbids private/protected members on class
+     expressions; see src/modifiers/optional.ts etc. for the same root cause. */
+  _checks: Check[] = [];
+  _metaInfo: { description?: string; data?: Record<string, unknown> } = {};
+  _hasAsyncFlag = false;
 
   abstract _parse(input: unknown, ctx: ParseContext): ParseResult<Output>;
 
@@ -54,12 +57,12 @@ export abstract class Schema<Output = unknown, Input = Output> {
     return this._hasAsyncFlag;
   }
 
-  protected _check(code: string, fn: (value: Output, ctx: ParseContext) => boolean, msg?: MessageArg, params?: Record<string, unknown>): this {
+  _check(code: string, fn: (value: Output, ctx: ParseContext) => boolean, msg?: MessageArg, params?: Record<string, unknown>): this {
     this._checks.push({ code, validate: fn, msg, params });
     return this;
   }
 
-  protected _checkAsync(code: string, fn: (value: Output, ctx: ParseContext) => Promise<boolean>, msg?: MessageArg, params?: Record<string, unknown>): this {
+  _checkAsync(code: string, fn: (value: Output, ctx: ParseContext) => Promise<boolean>, msg?: MessageArg, params?: Record<string, unknown>): this {
     this._checks.push({ code, validate: fn, msg, params, async: true });
     this._hasAsyncFlag = true;
     return this;

@@ -4,7 +4,7 @@ import type { Schema as SchemaBase } from '../core/schema';
 
 export function createDefaultSchema(SchemaClass: typeof SchemaBase) {
   return class DefaultSchema<S extends SchemaBase<any, any>> extends (SchemaClass as any) {
-    constructor(private inner: S, private defaultValue: S['_output'] | (() => S['_output'])) {
+    constructor(public inner: S, public defaultValue: S['_output'] | (() => S['_output'])) {
       super();
       (this as any)._hasAsyncFlag = inner._hasAsync;
     }

@@ -7,7 +7,7 @@ import * as v from '../validators/array';
 
 export function createArraySchema(SchemaClass: typeof SchemaBase) {
   return class ArraySchema<T extends AnySchema> extends (SchemaClass as any) {
-    constructor(private item: T) {
+    constructor(public item: T) {
       super();
       (this as any)._hasAsyncFlag = item._hasAsync;
     }

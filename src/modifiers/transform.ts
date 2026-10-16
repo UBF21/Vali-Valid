@@ -7,7 +7,7 @@ export type TransformFn<I, O> = (value: I, ctx: ParseContext) => O | typeof ABOR
 
 export function createTransformSchema(SchemaClass: typeof SchemaBase) {
   return class TransformSchema<S extends SchemaBase<any, any>, O> extends (SchemaClass as any) {
-    constructor(private inner: S, private fn: TransformFn<S['_output'], O>) {
+    constructor(public inner: S, public fn: TransformFn<S['_output'], O>) {
       super();
       (this as any)._hasAsyncFlag = inner._hasAsync;
     }
@@ -18,7 +18,7 @@ export function createTransformSchema(SchemaClass: typeof SchemaBase) {
       }
       return this._applyTransform(innerResult, ctx);
     }
-    private _applyTransform(innerResult: ParseResult<S['_output']>, ctx: ParseContext): ParseResult<O> | Promise<ParseResult<O>> {
+    _applyTransform(innerResult: ParseResult<S['_output']>, ctx: ParseContext): ParseResult<O> | Promise<ParseResult<O>> {
       if (innerResult.status === 'invalid') return INVALID;
       const out = this.fn(innerResult.value, ctx);
       if (out instanceof Promise) {

@@ -12,7 +12,7 @@ function mergeValues(a: unknown, b: unknown): unknown {
 
 export function createIntersectionSchema(SchemaClass: typeof SchemaBase) {
   return class IntersectionSchema<A extends AnySchema, B extends AnySchema> extends (SchemaClass as any) {
-    constructor(private a: A, private b: B) {
+    constructor(public a: A, public b: B) {
       super();
       (this as any)._hasAsyncFlag = a._hasAsync || b._hasAsync;
     }
