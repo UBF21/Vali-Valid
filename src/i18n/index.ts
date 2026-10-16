@@ -26,17 +26,17 @@ export function getLocale(): Locale {
 /**
  * Retrieves the error message for the given validation key in the active locale.
  * @param key - Message key (e.g. 'required', 'email', 'minLength')
- * @param args - Optional arguments passed to the message function (e.g. min/max values)
+ * @param params - Optional named params passed to the message function (e.g. { min: 3 })
  * @returns Formatted error message string
  */
-export function getMessage(key: string, ...args: any[]): string {
+export function getMessage(key: string, params?: Record<string, unknown>): string {
     const localeMessages = messages[_locale];
     const msg = localeMessages[key];
-    if (typeof msg === 'function') return msg(...args);
+    if (typeof msg === 'function') return (msg as (p?: Record<string, unknown>) => string)(params);
     if (typeof msg === 'string') return msg;
     // Fallback to English
     const enMsg = en[key];
-    if (typeof enMsg === 'function') return enMsg(...args);
+    if (typeof enMsg === 'function') return (enMsg as (p?: Record<string, unknown>) => string)(params);
     if (typeof enMsg === 'string') return enMsg;
     return key;
 }
@@ -46,17 +46,17 @@ export function getMessage(key: string, ...args: any[]): string {
  * without touching the global singleton. Safe for SSR/per-request usage.
  * @param key - Message key (e.g. 'required', 'email', 'minLength')
  * @param locale - The locale to use
- * @param args - Optional arguments passed to the message function
+ * @param params - Optional named params passed to the message function
  * @returns Formatted error message string
  */
-export function getMessageForLocale(key: string, locale: Locale, ...args: any[]): string {
+export function getMessageForLocale(key: string, locale: Locale, params?: Record<string, unknown>): string {
     const localeMessages = messages[locale] ?? messages['en'];
-    const msg = (localeMessages as Record<string, string | ((...a: any[]) => string)>)[key];
-    if (typeof msg === 'function') return msg(...args);
+    const msg = (localeMessages as Record<string, string | ((p?: Record<string, unknown>) => string)>)[key];
+    if (typeof msg === 'function') return msg(params);
     if (typeof msg === 'string') return msg;
     // Fallback to English
     const enMsg = en[key];
-    if (typeof enMsg === 'function') return enMsg(...args);
+    if (typeof enMsg === 'function') return (enMsg as (p?: Record<string, unknown>) => string)(params);
     if (typeof enMsg === 'string') return enMsg;
     return key;
 }

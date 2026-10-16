@@ -264,7 +264,7 @@ export class ValiValid<T extends Record<string, any>> {
                     break;
                 case ValidationType.UUID: {
                     const uuidCfg = v as ValidationConfigUUID;
-                    this.addRule(field, v.type, v.message ?? this._msg('uuid'),
+                    this.addRule(field, v.type, v.message ?? this._msg('uuid', { version: uuidCfg.version }),
                         (val) => validateUUID(val, uuidCfg.version));
                     break;
                 }
@@ -453,7 +453,7 @@ export class ValiValid<T extends Record<string, any>> {
                     this.addRule(field, v.type, v.message ?? this._msg('iban'), validateIBAN);
                     break;
                 case ValidationType.PostalCode:
-                    this.addRule(field, v.type, v.message ?? this._msg('postalCode'),
+                    this.addRule(field, v.type, v.message ?? this._msg('postalCode', { country: v.country }),
                         (val) => validatePostalCode(val, v.country));
                     break;
                 case ValidationType.Latitude:
@@ -488,7 +488,7 @@ export class ValiValid<T extends Record<string, any>> {
                     break;
                 case ValidationType.MimeType: {
                     const mimeTypeCfg = v as ValidationConfigMimeType;
-                    this.addRule(field, v.type, v.message ?? this._msg('mimeType'),
+                    this.addRule(field, v.type, v.message ?? this._msg('mimeType', { allowed: mimeTypeCfg.value }),
                         (val) => validateMimeType(val, mimeTypeCfg.value));
                     break;
                 }
