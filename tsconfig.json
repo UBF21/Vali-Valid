@@ -22,15 +22,5 @@
     /* Completeness */
     "skipLibCheck": true
   },
-  "include": [
-    "src/index.ts",
-    "src/validation/**/*",
-    "src/constants/**/*",
-    "src/types/**/*",
-    "src/i18n/**/*",
-    "src/builder/**/*",
-    "src/__tests__/ValiValid.test.ts",
-    "src/__tests__/validators.test.ts",
-    "src/__tests__/i18n.test.ts"
-  ]
+  "include": ["src/**/*.ts"]
 }

@@ -11,19 +11,21 @@ class TestAsyncSchema extends Schema<string> {
   unique(check: (v: string) => Promise<boolean>, msg?: string) {
     return this._checkAsync('unique', check, msg);
   }
-  async _parse(input: unknown, ctx: ParseContext) {
-    if (typeof input !== 'string') {
-      ctx.addIssue({ code: 'invalid_type', message: 'Expected string' });
-      return INVALID;
-    }
-    for (const check of this._checks) {
-      const ok = check.async ? await check.validate(input, ctx) : check.validate(input, ctx);
-      if (!ok) {
-        ctx.addIssue({ code: check.code, message: check.msg, params: check.params });
-        if (ctx.criteriaMode === 'firstError') return INVALID;
+  _parse(input: unknown, ctx: ParseContext) {
+    return (async () => {
+      if (typeof input !== 'string') {
+        ctx.addIssue({ code: 'invalid_type', message: 'Expected string' });
+        return INVALID;
       }
-    }
-    return ctx.issues.length > 0 ? INVALID : valid(input);
+      for (const check of this._checks) {
+        const ok = check.async ? await check.validate(input, ctx) : check.validate(input, ctx);
+        if (!ok) {
+          ctx.addIssue({ code: check.code, message: check.msg, params: check.params });
+          if (ctx.criteriaMode === 'firstError') return INVALID;
+        }
+      }
+      return ctx.issues.length > 0 ? INVALID : valid(input);
+    })() as any;
   }
 }
 

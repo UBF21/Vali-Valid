@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createRootContext, withPathSegment, type ParseContext } from '../../core/context';
+import { createRootContext, withPathSegment } from '../../core/context';
 
 describe('ParseContext', () => {
   it('createRootContext initializes with default values', () => {

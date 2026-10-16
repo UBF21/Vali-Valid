@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { valid, INVALID, ABORT, type ParseResult } from '../../core/types';
+import { valid, INVALID, ABORT } from '../../core/types';
 
 describe('Core Types', () => {
   it('valid() creates a valid ParseResult', () => {

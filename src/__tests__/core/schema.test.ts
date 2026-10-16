@@ -46,6 +46,6 @@ describe('Schema base — parse/safeParse', () => {
 
   it('describe()/meta() are chainable and store metadata', () => {
     const s = new TestNumberSchema().describe('an amount').meta({ example: 10 });
-    expect(s._metaInfo).toEqual({ description: 'an amount', data: { example: 10 } });
+    expect((s as any)._metaInfo).toEqual({ description: 'an amount', data: { example: 10 } });
   });
 });
