@@ -1,7 +1,7 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, expectTypeOf } from 'vitest';
 import { number } from '../../schemas/number';
 import { string } from '../../schemas/string';
-// import type { vv } from '../../index';
+import type { vv } from '../../index';
 
 describe('brand()/readonly()', () => {
   it('brand() does not change runtime behavior', () => {
@@ -15,11 +15,9 @@ describe('brand()/readonly()', () => {
     expect(s.safeParse('x')).toEqual({ success: true, data: 'x' });
   });
 
-  // NOTE: The following test references vv.infer and src/index.ts, which are built in Task 32 (Phase 10).
-  // Deferred to Task 32 — re-enable when index.ts module exists and exports vv.infer.
-  // it('brand() changes the inferred type (compile-time check)', () => {
-  //   const UserId = number().brand<'UserId'>();
-  //   type T = vv.infer<typeof UserId>;
-  //   expectTypeOf<T>().not.toEqualTypeOf<number>();
-  // });
+  it('brand() changes the inferred type (compile-time check)', () => {
+    const UserId = number().brand<'UserId'>();
+    type T = vv.infer<typeof UserId>;
+    expectTypeOf<T>().not.toEqualTypeOf<number>();
+  });
 });
