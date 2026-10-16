@@ -17,3 +17,6 @@ export function createOptionalSchema(SchemaClass: typeof SchemaBase) {
 }
 
 export type OptionalSchema<S extends SchemaBase<any, any>> = InstanceType<ReturnType<typeof createOptionalSchema>>;
+
+/** External type of what optional() returns — decoupled from the factory class's own generics. */
+export type OptionalSchemaType<S extends SchemaBase<any, any>> = SchemaBase<S['_output'] | undefined, S['_input'] | undefined>;

@@ -17,3 +17,6 @@ export function createNullishSchema(SchemaClass: typeof SchemaBase) {
 }
 
 export type NullishSchema<S extends SchemaBase<any, any>> = InstanceType<ReturnType<typeof createNullishSchema>>;
+
+/** External type of what nullish() returns — decoupled from the factory class's own generics. */
+export type NullishSchemaType<S extends SchemaBase<any, any>> = SchemaBase<S['_output'] | null | undefined, S['_input'] | null | undefined>;

@@ -5,6 +5,9 @@ import type { ParseResult, SafeParseResult, ParseOptions } from './types';
 import { createOptionalSchema } from '../modifiers/optional';
 import { createNullableSchema } from '../modifiers/nullable';
 import { createNullishSchema } from '../modifiers/nullish';
+import type { OptionalSchemaType } from '../modifiers/optional';
+import type { NullableSchemaType } from '../modifiers/nullable';
+import type { NullishSchemaType } from '../modifiers/nullish';
 
 export type MessageArg = string | undefined;
 
@@ -98,16 +101,16 @@ export abstract class Schema<Output = unknown, Input = Output> {
     return this;
   }
 
-  optional(): any {
-    return new OptionalSchemaClass(this);
+  optional(): OptionalSchemaType<this> {
+    return new OptionalSchemaClass(this) as unknown as OptionalSchemaType<this>;
   }
 
-  nullable(): any {
-    return new NullableSchemaClass(this);
+  nullable(): NullableSchemaType<this> {
+    return new NullableSchemaClass(this) as unknown as NullableSchemaType<this>;
   }
 
-  nullish(): any {
-    return new NullishSchemaClass(this);
+  nullish(): NullishSchemaType<this> {
+    return new NullishSchemaClass(this) as unknown as NullishSchemaType<this>;
   }
 }
 
