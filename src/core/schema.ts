@@ -11,6 +11,8 @@ import { createTransformSchema } from '../modifiers/transform';
 import { createPipeSchema } from '../modifiers/pipe';
 import { createArraySchema } from '../schemas/array';
 import type { ArraySchema } from '../schemas/array';
+import { createUnionSchema } from '../schemas/union';
+import type { UnionSchema } from '../schemas/union';
 import type { OptionalSchemaType } from '../modifiers/optional';
 import type { NullableSchemaType } from '../modifiers/nullable';
 import type { NullishSchemaType } from '../modifiers/nullish';
@@ -166,6 +168,10 @@ export abstract class Schema<Output = unknown, Input = Output> {
   array(): ArraySchema<this> {
     return new ArraySchemaClass(this) as unknown as ArraySchema<this>;
   }
+
+  or<S extends AnySchema>(other: S): UnionSchema<[this, S]> {
+    return new UnionSchemaClass([this, other]) as unknown as UnionSchema<[this, S]>;
+  }
 }
 
 /**
@@ -185,3 +191,4 @@ const CatchSchemaClass = createCatchSchema(Schema);
 const TransformSchemaClass = createTransformSchema(Schema);
 const PipeSchemaClass = createPipeSchema(Schema);
 const ArraySchemaClass = createArraySchema(Schema);
+const UnionSchemaClass = createUnionSchema(Schema);
