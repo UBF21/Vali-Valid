@@ -1,6 +1,6 @@
 import { Schema } from '../core/schema';
 import { valid, INVALID } from '../core/types';
-import { runChecks } from '../core/run-checks';
+import { runChecks, runChecksAsync } from '../core/run-checks';
 import type { ParseContext } from '../core/context';
 import type { ParseResult } from '../core/types';
 import { RULE_REGISTRY } from '../registry/rule-registry';
@@ -9,12 +9,23 @@ import * as v from '../validators/string';
 export class StringSchema extends Schema<string> {
   private _mutators: Array<(s: string) => string> = [];
 
+  // Declared return type matches the (sync-only) base signature — `parse()`/`safeParse()` already
+  // guard on `_hasAsync` before ever calling `_parse`, and `parseAsync()`/`safeParseAsync()` already
+  // cast their `_parse()` call to `ParseResult<Output> | Promise<ParseResult<Output>>` before
+  // `await`ing it (see schema.ts). `transform.ts`/`pipe.ts` achieve the same loosened override by
+  // extending the base class through a wholesale type-erasing cast; this applies the equivalent
+  // escape hatch locally on just the return value instead, to avoid widening the shared base type —
+  // that would cascade into every sync-only container schema (object/map/record/set/tuple) that
+  // assumes child `_parse()` results are never a Promise.
   _parse(input: unknown, ctx: ParseContext): ParseResult<string> {
     if (typeof input !== 'string') {
       ctx.addIssue({ code: 'invalid_type', message: 'Expected string' });
       return INVALID;
     }
     const mutated = this._mutators.reduce((acc, m) => m(acc), input);
+    if (this._hasAsync) {
+      return runChecksAsync(this._checks, mutated, ctx).then((ok) => (ok ? valid(mutated) : INVALID)) as unknown as ParseResult<string>;
+    }
     return runChecks(this._checks, mutated, ctx) ? valid(mutated) : INVALID;
   }
 
