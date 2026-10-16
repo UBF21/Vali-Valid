@@ -1,5 +1,10 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { getMessage, setLocale, getLocale } from '../i18n/index';
+import { en } from '../i18n/en';
+import { es } from '../i18n/es';
+import { pt } from '../i18n/pt';
+import { fr } from '../i18n/fr';
+import { de } from '../i18n/de';
 
 // Reset locale to 'en' before every test so tests are independent.
 beforeEach(() => {
@@ -246,6 +251,115 @@ describe('getMessage — function keys with args', () => {
             setLocale(locale);
             const msg = getMessage('dateFormat', { format: 'DD/MM/YYYY' });
             expect(msg).toContain('DD/MM/YYYY');
+        });
+    });
+});
+
+// ---------------------------------------------------------------------------
+// E. Every remaining object-param message function, in every locale
+// ---------------------------------------------------------------------------
+// Each key below maps to the real named param its message function destructures
+// (see src/i18n/en.ts for the canonical shape) — not a generic blob, so the
+// assertion on the interpolated value is meaningful per key.
+
+describe('getMessage — every remaining object-param function key, all locales', () => {
+    const allLocales = ['en', 'es', 'pt', 'fr', 'de'] as const;
+
+    const cases: Array<[key: string, params: Record<string, unknown>, expected: string]> = [
+        ['exactLength', { n: 7 }, '7'],
+        ['contains', { needle: 'foo' }, 'foo'],
+        ['startsWith', { prefix: 'bar' }, 'bar'],
+        ['endsWith', { suffix: 'baz' }, 'baz'],
+        ['uuid', { version: 4 }, '4'],
+        ['minDate', { min: '2024-01-01' }, '2024-01-01'],
+        ['maxDate', { max: '2024-12-31' }, '2024-12-31'],
+        ['multipleOf', { n: 5 }, '5'],
+        ['lessThan', { n: 9 }, '9'],
+        ['precision', { n: 2 }, '2'],
+        ['dateAfter', { ref: '2024-06-01' }, '2024-06-01'],
+        ['dateBefore', { ref: '2024-06-02' }, '2024-06-02'],
+        ['arrayMaxLength', { n: 10 }, '10'],
+        ['arrayContains', { needle: 'x' }, 'x'],
+        ['postalCode', { country: 'US' }, 'US'],
+        ['greaterThanOrEqual', { n: 11 }, '11'],
+        ['lessThanOrEqual', { n: 12 }, '12'],
+        ['arrayExactLength', { n: 6 }, '6'],
+    ];
+
+    cases.forEach(([key, params, expected]) => {
+        allLocales.forEach((locale) => {
+            it(`"${key}" interpolates its param in locale "${locale}"`, () => {
+                setLocale(locale);
+                const msg = getMessage(key, params);
+                expect(typeof msg).toBe('string');
+                expect(msg).toContain(expected);
+            });
+        });
+    });
+
+    it('uuid() without a version falls back to the generic message in all locales', () => {
+        allLocales.forEach((locale) => {
+            setLocale(locale);
+            const msg = getMessage('uuid', {});
+            expect(typeof msg).toBe('string');
+            expect(msg.length).toBeGreaterThan(0);
+        });
+    });
+});
+
+// ---------------------------------------------------------------------------
+// F. Positional-argument message functions (not routed through getMessage's
+//    single-params-object call convention) — invoked directly per locale.
+// ---------------------------------------------------------------------------
+
+describe('positional-arg message functions — direct invocation, all locales', () => {
+    const locales = { en, es, pt, fr, de };
+
+    (Object.keys(locales) as Array<keyof typeof locales>).forEach((localeName) => {
+        const table = locales[localeName] as Record<string, (...args: any[]) => string>;
+
+        it(`fileDimensions(w, h) interpolates both dimensions — "${localeName}"`, () => {
+            const msg = table.fileDimensions(100, 200);
+            expect(msg).toContain('100');
+            expect(msg).toContain('200');
+        });
+
+        it(`imageAspectRatio(w, h) interpolates both dimensions — "${localeName}"`, () => {
+            const msg = table.imageAspectRatio(16, 9);
+            expect(msg).toContain('16');
+            expect(msg).toContain('9');
+        });
+
+        it(`imageMinDimensions(w, h) interpolates both when both are set — "${localeName}"`, () => {
+            const msg = table.imageMinDimensions(50, 60);
+            expect(msg).toContain('50');
+            expect(msg).toContain('60');
+        });
+
+        it(`imageMinDimensions(w) interpolates only width when height is omitted — "${localeName}"`, () => {
+            const msg = table.imageMinDimensions(50, undefined);
+            expect(msg).toContain('50');
+        });
+
+        it(`imageMaxDimensions(w, h) interpolates both when both are set — "${localeName}"`, () => {
+            const msg = table.imageMaxDimensions(70, 80);
+            expect(msg).toContain('70');
+            expect(msg).toContain('80');
+        });
+
+        it(`imageMaxDimensions(h) interpolates only height when width is omitted — "${localeName}"`, () => {
+            const msg = table.imageMaxDimensions(undefined, 80);
+            expect(msg).toContain('80');
+        });
+
+        it(`dateAfterField(field) interpolates the field name — "${localeName}"`, () => {
+            const msg = table.dateAfterField('startDate');
+            expect(msg).toContain('startDate');
+        });
+
+        it(`dateBeforeField(field) interpolates the field name — "${localeName}"`, () => {
+            const msg = table.dateBeforeField('endDate');
+            expect(msg).toContain('endDate');
         });
     });
 });
