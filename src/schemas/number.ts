@@ -1,16 +1,22 @@
 import { Schema } from '../core/schema';
 import { valid, INVALID } from '../core/types';
-import { runChecks } from '../core/run-checks';
+import { runChecks, runChecksAsync } from '../core/run-checks';
 import type { ParseContext } from '../core/context';
 import type { ParseResult } from '../core/types';
 import { RULE_REGISTRY } from '../registry/rule-registry';
 import * as v from '../validators/number';
 
 export class NumberSchema extends Schema<number> {
+  // See src/schemas/string.ts's `_parse()` for why the declared return type stays sync-only
+  // (`ParseResult<number>`) while the async branch casts its Promise through `unknown` — same
+  // escape hatch, applied here so `NumberSchema.check()` can register async validators too.
   _parse(input: unknown, ctx: ParseContext): ParseResult<number> {
     if (typeof input !== 'number' || Number.isNaN(input)) {
       ctx.addIssue({ code: 'invalid_type', message: 'Expected number' });
       return INVALID;
+    }
+    if (this._hasAsync) {
+      return runChecksAsync(this._checks, input, ctx).then((ok) => (ok ? valid(input) : INVALID)) as unknown as ParseResult<number>;
     }
     return runChecks(this._checks, input, ctx) ? valid(input) : INVALID;
   }
@@ -35,6 +41,9 @@ export class NumberSchema extends Schema<number> {
   check(name: string, ...args: unknown[]): this {
     const entry = RULE_REGISTRY.get(name);
     if (!entry) throw new Error(`[vali-valid] Unknown validator "${name}".`);
+    if (entry.asyncFn) {
+      return this._checkAsync(name, (val) => entry.asyncFn!(val, ...args), undefined, { args });
+    }
     return this._check(name, (val) => entry.fn!(val, ...args), undefined, { args });
   }
 }
