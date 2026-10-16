@@ -19,8 +19,8 @@ export class MapSchema<K extends AnySchema, V extends AnySchema> extends Schema<
     for (const [k, v] of input) {
       const keyResult = withPathSegment(ctx, i, () => this.keySchema._parse(k, ctx));
       const valResult = withPathSegment(ctx, i, () => this.valueSchema._parse(v, ctx));
-      if ((keyResult as any).status === 'invalid' || (valResult as any).status === 'invalid') anyInvalid = true;
-      else output.set((keyResult as any).value, (valResult as any).value);
+      if (keyResult.status === 'invalid' || valResult.status === 'invalid') anyInvalid = true;
+      else output.set(keyResult.value, valResult.value);
       i++;
     }
     return anyInvalid ? INVALID : valid(output);

@@ -19,8 +19,8 @@ export class RecordSchema<K extends Schema<string, any>, V extends AnySchema> ex
     for (const key of Object.keys(record)) {
       const keyResult = this.keySchema._parse(key, ctx);
       const valResult = withPathSegment(ctx, key, () => this.valueSchema._parse(record[key], ctx));
-      if ((keyResult as any).status === 'invalid' || (valResult as any).status === 'invalid') anyInvalid = true;
-      else output[key] = (valResult as any).value;
+      if (keyResult.status === 'invalid' || valResult.status === 'invalid') anyInvalid = true;
+      else output[key] = valResult.value;
     }
     return anyInvalid ? INVALID : valid(output as Record<string, V['_output']>);
   }

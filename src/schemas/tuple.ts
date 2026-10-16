@@ -23,12 +23,12 @@ export class TupleSchema<Items extends readonly AnySchema[]> extends Schema<Infe
     let anyInvalid = false;
     for (let i = 0; i < this.items.length; i++) {
       const r = withPathSegment(ctx, i, () => this.items[i]._parse(input[i], ctx));
-      if ((r as any).status === 'invalid') anyInvalid = true; else output.push((r as any).value);
+      if (r.status === 'invalid') anyInvalid = true; else output.push(r.value);
     }
     if (this.rest) {
       for (let i = this.items.length; i < input.length; i++) {
         const r = withPathSegment(ctx, i, () => this.rest!._parse(input[i], ctx));
-        if ((r as any).status === 'invalid') anyInvalid = true; else output.push((r as any).value);
+        if (r.status === 'invalid') anyInvalid = true; else output.push(r.value);
       }
     }
     return anyInvalid ? INVALID : valid(output as InferTuple<Items>);

@@ -1,50 +1,61 @@
-import { Schema, __setArraySchemaCtor } from '../core/schema';
-import type { AnySchema } from '../core/schema';
+import type { Schema as SchemaBase, AnySchema } from '../core/schema';
 import { valid, INVALID } from '../core/types';
 import { withPathSegment } from '../core/context';
 import type { ParseContext } from '../core/context';
 import type { ParseResult } from '../core/types';
 import * as v from '../validators/array';
 
-export class ArraySchema<T extends AnySchema> extends Schema<T['_output'][]> {
-  constructor(private item: T) {
-    super();
-    this._hasAsyncFlag = item._hasAsync;
-  }
+export function createArraySchema(SchemaClass: typeof SchemaBase) {
+  return class ArraySchema<T extends AnySchema> extends (SchemaClass as any) {
+    constructor(private item: T) {
+      super();
+      (this as any)._hasAsyncFlag = item._hasAsync;
+    }
 
-  _parse(input: unknown, ctx: ParseContext): ParseResult<T['_output'][]> {
-    if (!Array.isArray(input)) {
-      ctx.addIssue({ code: 'invalid_type', message: 'Expected an array' });
-      return INVALID;
-    }
-    const output: T['_output'][] = [];
-    let anyInvalid = false;
-    for (let i = 0; i < input.length; i++) {
-      const result = withPathSegment(ctx, i, () => this.item._parse(input[i], ctx));
-      if (result instanceof Promise) throw new Error('[vali-valid] Async item in a sync array parse — use parseAsync().');
-      if (result.status === 'invalid') { anyInvalid = true; if (ctx.criteriaMode === 'firstError') break; }
-      else output.push(result.value);
-    }
-    for (const check of this._checks) {
-      if (!check.validate(input, ctx)) {
-        anyInvalid = true;
-        ctx.addIssue({ code: check.code, message: check.msg, params: check.params });
+    _parse(input: unknown, ctx: ParseContext): ParseResult<T['_output'][]> {
+      if (!Array.isArray(input)) {
+        ctx.addIssue({ code: 'invalid_type', message: 'Expected an array' });
+        return INVALID;
       }
+      const output: T['_output'][] = [];
+      let anyInvalid = false;
+      for (let i = 0; i < input.length; i++) {
+        const result = withPathSegment(ctx, i, () => this.item._parse(input[i], ctx));
+        if (result instanceof Promise) throw new Error('[vali-valid] Async item in a sync array parse — use parseAsync().');
+        if (result.status === 'invalid') { anyInvalid = true; if (ctx.criteriaMode === 'firstError') break; }
+        else output.push(result.value);
+      }
+      for (const check of (this as any)._checks) {
+        if (!check.validate(input, ctx)) {
+          anyInvalid = true;
+          ctx.addIssue({ code: check.code, message: check.msg, params: check.params });
+        }
+      }
+      return anyInvalid ? INVALID : valid(output);
     }
-    return anyInvalid ? INVALID : valid(output);
-  }
 
-  arrayMinLength(n: number, msg?: string) { return this._check('arrayMinLength', (val) => v.validateArrayMinLength(val, n), msg, { n }); }
-  arrayMaxLength(n: number, msg?: string) { return this._check('arrayMaxLength', (val) => v.validateArrayMaxLength(val, n), msg, { n }); }
-  arrayExactLength(n: number, msg?: string) { return this._check('arrayExactLength', (val) => v.validateArrayExactLength(val, n), msg, { n }); }
-  arrayUnique(msg?: string) { return this._check('arrayUnique', v.validateArrayUnique, msg); }
-  arrayContains(needle: unknown, msg?: string) { return this._check('arrayContains', (val) => v.validateArrayContains(val, needle), msg, { needle }); }
+    arrayMinLength(n: number, msg?: string) { return (this as any)._check('arrayMinLength', (val: unknown) => v.validateArrayMinLength(val, n), msg, { n }); }
+    arrayMaxLength(n: number, msg?: string) { return (this as any)._check('arrayMaxLength', (val: unknown) => v.validateArrayMaxLength(val, n), msg, { n }); }
+    arrayExactLength(n: number, msg?: string) { return (this as any)._check('arrayExactLength', (val: unknown) => v.validateArrayExactLength(val, n), msg, { n }); }
+    arrayUnique(msg?: string) { return (this as any)._check('arrayUnique', v.validateArrayUnique, msg); }
+    arrayContains(needle: unknown, msg?: string) { return (this as any)._check('arrayContains', (val: unknown) => v.validateArrayContains(val, needle), msg, { needle }); }
+  };
 }
 
+/**
+ * External type of what `array()`/`createArraySchema(...)` instances look like — decoupled from
+ * the factory class's own generics (same convention as `OptionalSchemaType` in
+ * `../modifiers/optional`).
+ */
+export type ArraySchema<T extends AnySchema> = SchemaBase<T['_output'][], T['_output'][]> & {
+  arrayMinLength(n: number, msg?: string): ArraySchema<T>;
+  arrayMaxLength(n: number, msg?: string): ArraySchema<T>;
+  arrayExactLength(n: number, msg?: string): ArraySchema<T>;
+  arrayUnique(msg?: string): ArraySchema<T>;
+  arrayContains(needle: unknown, msg?: string): ArraySchema<T>;
+};
+
+// Standalone factory — `array(item)` is just `item.array()`.
 export function array<T extends AnySchema>(item: T): ArraySchema<T> {
-  return new ArraySchema(item);
+  return (item as unknown as { array(): ArraySchema<T> }).array();
 }
-
-// Registers this constructor so `Schema.prototype.array()` can build an `ArraySchema` without
-// schema.ts needing a circular top-level value import of this module — see `__setArraySchemaCtor`.
-__setArraySchemaCtor(ArraySchema as unknown as new (item: AnySchema) => AnySchema);

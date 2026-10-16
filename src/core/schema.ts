@@ -9,6 +9,7 @@ import { createDefaultSchema } from '../modifiers/default';
 import { createCatchSchema } from '../modifiers/catch';
 import { createTransformSchema } from '../modifiers/transform';
 import { createPipeSchema } from '../modifiers/pipe';
+import { createArraySchema } from '../schemas/array';
 import type { ArraySchema } from '../schemas/array';
 import type { OptionalSchemaType } from '../modifiers/optional';
 import type { NullableSchemaType } from '../modifiers/nullable';
@@ -163,10 +164,7 @@ export abstract class Schema<Output = unknown, Input = Output> {
   }
 
   array(): ArraySchema<this> {
-    if (!_ArraySchemaCtor) {
-      throw new Error('[vali-valid] .array() requires "../schemas/array" to have been imported at least once (e.g. via the package root) before use.');
-    }
-    return new _ArraySchemaCtor(this) as unknown as ArraySchema<this>;
+    return new ArraySchemaClass(this) as unknown as ArraySchema<this>;
   }
 }
 
@@ -178,19 +176,6 @@ export abstract class Schema<Output = unknown, Input = Output> {
  */
 export type AnySchema = Schema<unknown, any>;
 
-type ArraySchemaCtor = new (item: AnySchema) => AnySchema;
-let _ArraySchemaCtor: ArraySchemaCtor | undefined;
-
-/**
- * Internal registration hook called by `schemas/array.ts` on module load. Wires `.array()`
- * without a circular top-level value import (schema.ts -> schemas/array.ts -> schema.ts) —
- * schema.ts only needs the `ArraySchema` *type* above, imported with `import type` (erased at
- * runtime), while `schemas/array.ts` keeps its normal one-directional value import of `Schema`.
- */
-export function __setArraySchemaCtor(ctor: ArraySchemaCtor): void {
-  _ArraySchemaCtor = ctor;
-}
-
 // Create modifier classes at module scope to avoid circular imports
 const OptionalSchemaClass = createOptionalSchema(Schema);
 const NullableSchemaClass = createNullableSchema(Schema);
@@ -199,3 +184,4 @@ const DefaultSchemaClass = createDefaultSchema(Schema);
 const CatchSchemaClass = createCatchSchema(Schema);
 const TransformSchemaClass = createTransformSchema(Schema);
 const PipeSchemaClass = createPipeSchema(Schema);
+const ArraySchemaClass = createArraySchema(Schema);
