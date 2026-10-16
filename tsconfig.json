@@ -1,7 +1,8 @@
 {
   "compilerOptions": {
     /* Language and Environment */
-    "target": "es2020",
+    "target": "es2017",
+    "lib": ["ES2017", "DOM", "DOM.Iterable", "ES2020.BigInt"],
 
     /* Modules */
     "module": "esnext",

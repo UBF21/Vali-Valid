@@ -25,7 +25,7 @@ describe('DateSchema', () => {
 
 describe('BigIntSchema', () => {
   it('accepts only bigint', () => {
-    expect(bigint().safeParse(10n)).toEqual({ success: true, data: 10n });
+    expect(bigint().safeParse(BigInt(10))).toEqual({ success: true, data: BigInt(10) });
     expect(bigint().safeParse(10).success).toBe(false);
   });
 });
