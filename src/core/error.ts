@@ -1,0 +1,50 @@
+import type { Issue } from './types';
+
+export class ValiValidError extends Error {
+  issues: Issue[];
+  input?: unknown;
+
+  constructor(issues: Issue[], input?: unknown) {
+    super(issues[0]?.message ?? 'Validation failed');
+    this.name = 'ValiValidError';
+    this.issues = issues;
+    this.input = input;
+  }
+
+  /** Flat map keyed by serialized path — for forms: `{ 'address.zip': ['...'] }`. */
+  flatten(): Record<string, string[]> {
+    const out: Record<string, string[]> = {};
+    for (const issue of this.issues) {
+      const key = issue.path
+        .map((seg, i) => (typeof seg === 'number' ? `[${seg}]` : i === 0 ? String(seg) : `.${seg}`))
+        .join('');
+      (out[key] ??= []).push(issue.message);
+    }
+    return out;
+  }
+
+  /** Nested tree mirroring the schema shape. Each node's own issues live under `_errors`. */
+  format(): Record<string, any> {
+    const root: Record<string, any> = {};
+    for (const issue of this.issues) {
+      if (issue.path.length === 0) {
+        (root._errors ??= []).push(issue.message);
+        continue;
+      }
+
+      let node = root;
+      // Traverse all but the last segment
+      for (let i = 0; i < issue.path.length - 1; i++) {
+        const seg = issue.path[i];
+        node[seg] ??= {};
+        node = node[seg];
+      }
+
+      // Add error to the last segment
+      const lastSeg = issue.path[issue.path.length - 1];
+      node[lastSeg] ??= {};
+      (node[lastSeg]._errors ??= []).push(issue.message);
+    }
+    return root;
+  }
+}
