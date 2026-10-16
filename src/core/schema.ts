@@ -5,9 +5,13 @@ import type { ParseResult, SafeParseResult, ParseOptions } from './types';
 import { createOptionalSchema } from '../modifiers/optional';
 import { createNullableSchema } from '../modifiers/nullable';
 import { createNullishSchema } from '../modifiers/nullish';
+import { createDefaultSchema } from '../modifiers/default';
+import { createCatchSchema } from '../modifiers/catch';
 import type { OptionalSchemaType } from '../modifiers/optional';
 import type { NullableSchemaType } from '../modifiers/nullable';
 import type { NullishSchemaType } from '../modifiers/nullish';
+import type { DefaultSchemaType } from '../modifiers/default';
+import type { CatchSchemaType } from '../modifiers/catch';
 
 export type MessageArg = string | undefined;
 
@@ -112,9 +116,19 @@ export abstract class Schema<Output = unknown, Input = Output> {
   nullish(): NullishSchemaType<this> {
     return new NullishSchemaClass(this) as unknown as NullishSchemaType<this>;
   }
+
+  default(value: Output | (() => Output)): DefaultSchemaType<this> {
+    return new DefaultSchemaClass(this, value) as unknown as DefaultSchemaType<this>;
+  }
+
+  catch(fallback: Output | (() => Output)): CatchSchemaType<this> {
+    return new CatchSchemaClass(this, fallback) as unknown as CatchSchemaType<this>;
+  }
 }
 
 // Create modifier classes at module scope to avoid circular imports
 const OptionalSchemaClass = createOptionalSchema(Schema);
 const NullableSchemaClass = createNullableSchema(Schema);
 const NullishSchemaClass = createNullishSchema(Schema);
+const DefaultSchemaClass = createDefaultSchema(Schema);
+const CatchSchemaClass = createCatchSchema(Schema);
