@@ -13,6 +13,8 @@ import { createArraySchema } from '../schemas/array';
 import type { ArraySchema } from '../schemas/array';
 import { createUnionSchema } from '../schemas/union';
 import type { UnionSchema } from '../schemas/union';
+import { createIntersectionSchema } from '../schemas/intersection';
+import type { IntersectionSchema } from '../schemas/intersection';
 import type { OptionalSchemaType } from '../modifiers/optional';
 import type { NullableSchemaType } from '../modifiers/nullable';
 import type { NullishSchemaType } from '../modifiers/nullish';
@@ -172,6 +174,10 @@ export abstract class Schema<Output = unknown, Input = Output> {
   or<S extends AnySchema>(other: S): UnionSchema<[this, S]> {
     return new UnionSchemaClass([this, other]) as unknown as UnionSchema<[this, S]>;
   }
+
+  and<S extends AnySchema>(other: S): IntersectionSchema<this, S> {
+    return new IntersectionSchemaClass(this, other) as unknown as IntersectionSchema<this, S>;
+  }
 }
 
 /**
@@ -192,7 +198,12 @@ const TransformSchemaClass = createTransformSchema(Schema);
 const PipeSchemaClass = createPipeSchema(Schema);
 const ArraySchemaClass = createArraySchema(Schema);
 const UnionSchemaClass = createUnionSchema(Schema);
+const IntersectionSchemaClass = createIntersectionSchema(Schema);
 
 export function union<Members extends readonly AnySchema[]>(members: Members): UnionSchema<Members> {
   return new UnionSchemaClass(members) as unknown as UnionSchema<Members>;
+}
+
+export function intersection<A extends AnySchema, B extends AnySchema>(a: A, b: B): IntersectionSchema<A, B> {
+  return new IntersectionSchemaClass(a, b) as unknown as IntersectionSchema<A, B>;
 }
