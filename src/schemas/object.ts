@@ -73,6 +73,41 @@ export class ObjectSchema<S extends Shape> extends Schema<InferShapeOutput<S>> {
   strict(): this { this._unknownKeys = 'strict'; return this; }
   passthrough(): this { this._unknownKeys = 'passthrough'; return this; }
   catchall(schema: Schema<unknown, any>): this { this._catchallSchema = schema; return this; }
+
+  pick<K extends keyof S>(keys: K[]): ObjectSchema<Pick<S, K>> {
+    const newShape = {} as Pick<S, K>;
+    for (const k of keys) newShape[k] = this.shape[k];
+    return new ObjectSchema(newShape);
+  }
+
+  omit<K extends keyof S>(keys: K[]): ObjectSchema<Omit<S, K>> {
+    const newShape = { ...this.shape } as Shape;
+    for (const k of keys) delete newShape[k as string];
+    return new ObjectSchema(newShape as Omit<S, K>);
+  }
+
+  extend<E extends Shape>(extension: E): ObjectSchema<S & E> {
+    return new ObjectSchema({ ...this.shape, ...extension } as S & E);
+  }
+
+  merge<O extends Shape>(other: ObjectSchema<O>): ObjectSchema<S & O> {
+    return new ObjectSchema({ ...this.shape, ...other.shape } as S & O);
+  }
+
+  partial(): ObjectSchema<{ [K in keyof S]: ReturnType<S[K]['optional']> }> {
+    const newShape = {} as Shape;
+    for (const k of Object.keys(this.shape)) newShape[k] = this.shape[k].optional();
+    return new ObjectSchema(newShape) as any;
+  }
+
+  deepPartial(): ObjectSchema<any> {
+    const newShape = {} as Shape;
+    for (const k of Object.keys(this.shape)) {
+      const field = this.shape[k];
+      newShape[k] = field instanceof ObjectSchema ? field.deepPartial().optional() : field.optional();
+    }
+    return new ObjectSchema(newShape);
+  }
 }
 
 export function object<S extends Shape>(shape: S): ObjectSchema<S> {
