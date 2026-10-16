@@ -10,6 +10,12 @@ let _locale: Locale = 'en';
 
 const messages: Record<Locale, Record<string, string | ((...args: any[]) => string)>> = { en, es, pt, fr, de };
 
+type MessageTable = Record<string, string | ((params?: Record<string, unknown>) => string)>;
+
+// `messages` becomes mutable to support runtime registration (still only written to via these
+// two functions below — never mutated directly elsewhere, keeping it effectively append-only).
+const mutableMessages: Record<string, MessageTable> = { ...messages };
+
 /**
  * Sets the global default locale for all ValiValid engine instances.
  * Individual engines can override this via `engine.setLocale()`.
@@ -30,7 +36,7 @@ export function getLocale(): Locale {
  * @returns Formatted error message string
  */
 export function getMessage(key: string, params?: Record<string, unknown>): string {
-    const localeMessages = messages[_locale];
+    const localeMessages = mutableMessages[_locale];
     const msg = localeMessages[key];
     if (typeof msg === 'function') return (msg as (p?: Record<string, unknown>) => string)(params);
     if (typeof msg === 'string') return msg;
@@ -50,7 +56,7 @@ export function getMessage(key: string, params?: Record<string, unknown>): strin
  * @returns Formatted error message string
  */
 export function getMessageForLocale(key: string, locale: Locale, params?: Record<string, unknown>): string {
-    const localeMessages = messages[locale] ?? messages['en'];
+    const localeMessages = mutableMessages[locale] ?? mutableMessages['en'];
     const msg = (localeMessages as Record<string, string | ((p?: Record<string, unknown>) => string)>)[key];
     if (typeof msg === 'function') return msg(params);
     if (typeof msg === 'string') return msg;
@@ -63,3 +69,21 @@ export function getMessageForLocale(key: string, locale: Locale, params?: Record
 
 /** Read-only array of all supported locale codes. */
 export const SUPPORTED_LOCALES: readonly Locale[] = ['en', 'es', 'pt', 'fr', 'de'] as const;
+
+/** Registers a brand-new locale, falling back to 'en' for any key not present in `overrides`. */
+export function addLocale(code: string, overrides: Partial<MessageTable>): void {
+    mutableMessages[code] = { ...en, ...overrides } as MessageTable;
+}
+
+/** Partially overrides an existing (or new) locale's messages, keeping the rest intact. */
+export function extendLocale(code: Locale | string, overrides: Partial<MessageTable>): void {
+    mutableMessages[code] = { ...(mutableMessages[code] ?? en), ...overrides } as MessageTable;
+}
+
+const KNOWN_LOCALES = new Set(['en', 'es', 'pt', 'fr', 'de']);
+
+/** Resolves a region-qualified code (e.g. "es-MX") down to a known base language, or "en". */
+export function detectLocale(code: string): string {
+    const base = code.split(/[-_]/)[0].toLowerCase();
+    return mutableMessages[base] || KNOWN_LOCALES.has(base) ? base : 'en';
+}
