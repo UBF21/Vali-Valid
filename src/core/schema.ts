@@ -74,6 +74,9 @@ export abstract class Schema<Output = unknown, Input = Output> {
     }
     const ctx = createRootContext(input);
     const result = this._parse(input, ctx);
+    if (result instanceof Promise) {
+      throw new Error('[vali-valid] Async result from a sync parse — use parseAsync().');
+    }
     if (result.status === 'invalid' || ctx.issues.length > 0) {
       throw new ValiValidError(ctx.issues, input);
     }
@@ -86,6 +89,9 @@ export abstract class Schema<Output = unknown, Input = Output> {
     }
     const ctx = createRootContext(input, options);
     const result = this._parse(input, ctx);
+    if (result instanceof Promise) {
+      throw new Error('[vali-valid] Async result from a sync parse — use safeParseAsync().');
+    }
     if (result.status === 'invalid' || ctx.issues.length > 0) {
       return { success: false, error: new ValiValidError(ctx.issues, input) };
     }

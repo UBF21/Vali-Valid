@@ -6,6 +6,7 @@ import { setSchema } from '../../schemas/set';
 import { mapSchema } from '../../schemas/map';
 import { string } from '../../schemas/string';
 import { number } from '../../schemas/number';
+import { registerValidatorAsync } from '../../registry/index';
 
 describe('ArraySchema', () => {
   it('validates items and reports ALL item errors with indexed paths (F8)', () => {
@@ -51,5 +52,64 @@ describe('tuple/record/set/map', () => {
     const S = mapSchema(string(), number());
     const input = new Map([['a', 1]]);
     expect(S.safeParse(input)).toEqual({ success: true, data: input });
+  });
+});
+
+describe('tuple/record/set/map — async child propagation (regression for silent data corruption)', () => {
+  registerValidatorAsync('UniqueHandleCollections', { asyncFn: async (v) => v !== 'taken' });
+
+  // Nested async children inside a container (tuple/record/set/map/object/array) aren't
+  // actually awaited anywhere in this engine — same limitation as array.ts/object.ts. The
+  // correctness bug being fixed here is that, pre-fix, this silently reported SUCCESS with
+  // corrupted/undefined data instead of failing loudly. Post-fix every sync/async parse entry
+  // point throws the same clear guard error — never silent corruption.
+  it('TupleSchema: marks itself async when an item schema is async; every parse entry point throws the guard error instead of silently succeeding', async () => {
+    const S = tuple([string().check('UniqueHandleCollections'), number()]);
+    expect(S._hasAsync).toBe(true);
+    expect(() => S.safeParse(['taken', 1])).toThrow(/ParseAsync/i);
+    await expect(S.safeParseAsync(['free', 1])).rejects.toThrow(/ParseAsync/i);
+  });
+
+  it('RecordSchema: marks itself async when the value schema is async; every parse entry point throws the guard error', async () => {
+    const S = record(string(), string().check('UniqueHandleCollections'));
+    expect(S._hasAsync).toBe(true);
+    expect(() => S.safeParse({ a: 'taken' })).toThrow(/ParseAsync/i);
+    await expect(S.safeParseAsync({ a: 'free' })).rejects.toThrow(/ParseAsync/i);
+  });
+
+  it('SetSchema: marks itself async when the item schema is async; every parse entry point throws the guard error', async () => {
+    const S = setSchema(string().check('UniqueHandleCollections'));
+    expect(S._hasAsync).toBe(true);
+    expect(() => S.safeParse(new Set(['taken']))).toThrow(/ParseAsync/i);
+    await expect(S.safeParseAsync(new Set(['free']))).rejects.toThrow(/ParseAsync/i);
+  });
+
+  it('MapSchema: marks itself async when the value schema is async; every parse entry point throws the guard error', async () => {
+    const S = mapSchema(string(), string().check('UniqueHandleCollections'));
+    expect(S._hasAsync).toBe(true);
+    expect(() => S.safeParse(new Map([['a', 'taken']]))).toThrow(/ParseAsync/i);
+    await expect(S.safeParseAsync(new Map([['a', 'free']]))).rejects.toThrow(/ParseAsync/i);
+  });
+});
+
+describe('RecordSchema — prototype-key injection guard (security)', () => {
+  it('drops a __proto__ key instead of polluting the returned object prototype', () => {
+    const S = record(string(), number());
+    const payload = JSON.parse('{"__proto__":{"polluted":1},"a":1}');
+    const result = S.safeParse(payload);
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(Object.getPrototypeOf(result.data)).toBe(Object.prototype);
+      expect((result.data as any).polluted).toBeUndefined();
+      expect(result.data).toEqual({ a: 1 });
+    }
+  });
+
+  it('drops constructor/prototype keys the same way', () => {
+    const S = record(string(), number());
+    const payload = { constructor: 1, prototype: 1, a: 2 } as Record<string, number>;
+    const result = S.safeParse(payload);
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data).toEqual({ a: 2 });
   });
 });

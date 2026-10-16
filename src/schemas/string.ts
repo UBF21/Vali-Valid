@@ -1,5 +1,5 @@
 import { Schema } from '../core/schema';
-import { valid, INVALID } from '../core/types';
+import { valid, INVALID, describeReceivedType } from '../core/types';
 import { runChecks, runChecksAsync } from '../core/run-checks';
 import type { ParseContext } from '../core/context';
 import type { ParseResult } from '../core/types';
@@ -19,7 +19,7 @@ export class StringSchema extends Schema<string> {
   // assumes child `_parse()` results are never a Promise.
   _parse(input: unknown, ctx: ParseContext): ParseResult<string> {
     if (typeof input !== 'string') {
-      ctx.addIssue({ code: 'invalid_type', message: 'Expected string' });
+      ctx.addIssue({ code: 'invalid_type', params: { expected: 'string', received: describeReceivedType(input) } });
       return INVALID;
     }
     const mutated = this._mutators.reduce((acc, m) => m(acc), input);

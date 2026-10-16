@@ -1,5 +1,5 @@
 import { Schema } from '../core/schema';
-import { valid, INVALID } from '../core/types';
+import { valid, INVALID, describeReceivedType } from '../core/types';
 import { withPathSegment } from '../core/context';
 import type { ParseContext } from '../core/context';
 import type { ParseResult } from '../core/types';
@@ -21,6 +21,11 @@ type InferShapeOutput<S extends Shape> = { [K in keyof MergedShapeOutput<S>]: Me
 
 type UnknownKeyMode = 'strip' | 'strict' | 'passthrough';
 
+// Keys that would otherwise let attacker-controlled input set the returned object's own
+// prototype via bracket assignment (`output[k] = ...`) — dropped silently, same treatment
+// as a 'strip'-mode unknown key.
+const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
 export class ObjectSchema<S extends Shape> extends Schema<InferShapeOutput<S>> {
   private _unknownKeys: UnknownKeyMode = 'strip';
   private _catchallSchema: Schema<unknown, any> | undefined;
@@ -35,7 +40,7 @@ export class ObjectSchema<S extends Shape> extends Schema<InferShapeOutput<S>> {
 
   _parse(input: unknown, ctx: ParseContext): ParseResult<InferShapeOutput<S>> {
     if (typeof input !== 'object' || input === null || Array.isArray(input)) {
-      ctx.addIssue({ code: 'invalid_type', message: 'Expected an object' });
+      ctx.addIssue({ code: 'invalid_type', params: { expected: 'object', received: describeReceivedType(input) } });
       return INVALID;
     }
     const record = input as Record<string, unknown>;
@@ -62,12 +67,13 @@ export class ObjectSchema<S extends Shape> extends Schema<InferShapeOutput<S>> {
     const unknownKeys = Object.keys(record).filter((k) => !knownKeys.has(k));
     if (unknownKeys.length > 0) {
       if (this._unknownKeys === 'strict') {
-        ctx.addIssue({ code: 'unrecognizedKeys', message: `Unrecognized key(s): ${unknownKeys.join(', ')}`, params: { keys: unknownKeys } });
+        ctx.addIssue({ code: 'unrecognizedKeys', params: { keys: unknownKeys } });
         anyInvalid = true;
       } else if (this._unknownKeys === 'passthrough') {
-        for (const k of unknownKeys) output[k] = record[k];
+        for (const k of unknownKeys) { if (!UNSAFE_KEYS.has(k)) output[k] = record[k]; }
       } else if (this._catchallSchema) {
         for (const k of unknownKeys) {
+          if (UNSAFE_KEYS.has(k)) continue;
           const r = withPathSegment(ctx, k, () => this._catchallSchema!._parse(record[k], ctx));
           if (r.status === 'invalid') anyInvalid = true; else output[k] = (r as any).value;
         }
@@ -81,7 +87,11 @@ export class ObjectSchema<S extends Shape> extends Schema<InferShapeOutput<S>> {
 
   strict(): this { this._unknownKeys = 'strict'; return this; }
   passthrough(): this { this._unknownKeys = 'passthrough'; return this; }
-  catchall(schema: Schema<unknown, any>): this { this._catchallSchema = schema; return this; }
+  catchall(schema: Schema<unknown, any>): this {
+    this._catchallSchema = schema;
+    this._hasAsyncFlag = this._hasAsyncFlag || schema._hasAsync;
+    return this;
+  }
 
   pick<K extends keyof S>(keys: K[]): ObjectSchema<Pick<S, K>> {
     const newShape = {} as Pick<S, K>;

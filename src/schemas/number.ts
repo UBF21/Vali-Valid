@@ -1,5 +1,5 @@
 import { Schema } from '../core/schema';
-import { valid, INVALID } from '../core/types';
+import { valid, INVALID, describeReceivedType } from '../core/types';
 import { runChecks, runChecksAsync } from '../core/run-checks';
 import type { ParseContext } from '../core/context';
 import type { ParseResult } from '../core/types';
@@ -12,7 +12,7 @@ export class NumberSchema extends Schema<number> {
   // escape hatch, applied here so `NumberSchema.check()` can register async validators too.
   _parse(input: unknown, ctx: ParseContext): ParseResult<number> {
     if (typeof input !== 'number' || Number.isNaN(input)) {
-      ctx.addIssue({ code: 'invalid_type', message: 'Expected number' });
+      ctx.addIssue({ code: 'invalid_type', params: { expected: 'number', received: describeReceivedType(input) } });
       return INVALID;
     }
     if (this._hasAsync) {

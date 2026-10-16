@@ -32,7 +32,7 @@ describe('discriminatedUnion()', () => {
     expect(result.success).toBe(false);
     if (!result.success) {
       expect(result.error.issues[0].code).toBe('invalid_discriminator');
-      expect(result.error.issues[0].params).toEqual({ options: ['click', 'keypress'] });
+      expect(result.error.issues[0].params).toEqual({ key: 'type', options: ['click', 'keypress'] });
     }
   });
 });

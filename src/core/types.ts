@@ -27,3 +27,14 @@ export interface ParseOptions {
   criteriaMode?: 'all' | 'firstError';
   locale?: string;
 }
+
+/** Short, human-readable name for `invalid_type` issues' `received` param. */
+export function describeReceivedType(value: unknown): string {
+  if (value === null) return 'null';
+  if (value === undefined) return 'undefined';
+  if (Array.isArray(value)) return 'array';
+  if (value instanceof Date) return 'date';
+  if (value instanceof Map) return 'map';
+  if (value instanceof Set) return 'set';
+  return typeof value;
+}

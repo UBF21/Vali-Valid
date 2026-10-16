@@ -1,6 +1,6 @@
 import { Schema } from '../core/schema';
 import type { AnySchema } from '../core/schema';
-import { valid, INVALID } from '../core/types';
+import { valid, INVALID, describeReceivedType } from '../core/types';
 import { withPathSegment } from '../core/context';
 import type { ParseContext } from '../core/context';
 import type { ParseResult } from '../core/types';
@@ -8,11 +8,14 @@ import type { ParseResult } from '../core/types';
 type InferTuple<Items extends readonly AnySchema[]> = { [K in keyof Items]: Items[K] extends AnySchema ? Items[K]['_output'] : never };
 
 export class TupleSchema<Items extends readonly AnySchema[]> extends Schema<InferTuple<Items>> {
-  constructor(private items: Items, private rest?: AnySchema) { super(); }
+  constructor(private items: Items, private rest?: AnySchema) {
+    super();
+    this._hasAsyncFlag = items.some((i) => i._hasAsync) || (rest?._hasAsync ?? false);
+  }
 
   _parse(input: unknown, ctx: ParseContext): ParseResult<InferTuple<Items>> {
     if (!Array.isArray(input)) {
-      ctx.addIssue({ code: 'invalid_type', message: 'Expected a tuple (array)' });
+      ctx.addIssue({ code: 'invalid_type', params: { expected: 'tuple', received: describeReceivedType(input) } });
       return INVALID;
     }
     if (input.length < this.items.length || (!this.rest && input.length > this.items.length)) {
@@ -23,11 +26,13 @@ export class TupleSchema<Items extends readonly AnySchema[]> extends Schema<Infe
     let anyInvalid = false;
     for (let i = 0; i < this.items.length; i++) {
       const r = withPathSegment(ctx, i, () => this.items[i]._parse(input[i], ctx));
+      if (r instanceof Promise) throw new Error('[vali-valid] Async item in a sync tuple parse — use parseAsync().');
       if (r.status === 'invalid') anyInvalid = true; else output.push(r.value);
     }
     if (this.rest) {
       for (let i = this.items.length; i < input.length; i++) {
         const r = withPathSegment(ctx, i, () => this.rest!._parse(input[i], ctx));
+        if (r instanceof Promise) throw new Error('[vali-valid] Async item in a sync tuple parse — use parseAsync().');
         if (r.status === 'invalid') anyInvalid = true; else output.push(r.value);
       }
     }

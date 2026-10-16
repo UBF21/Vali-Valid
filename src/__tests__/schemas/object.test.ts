@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { object } from '../../schemas/object';
 import { string } from '../../schemas/string';
 import { number } from '../../schemas/number';
+import { registerValidatorAsync } from '../../registry/index';
 
 describe('ObjectSchema', () => {
   it('parses a matching shape and strips unknown keys by default', () => {
@@ -41,5 +42,35 @@ describe('ObjectSchema', () => {
   it('rejects non-object input', () => {
     expect(object({ name: string() }).safeParse('nope').success).toBe(false);
     expect(object({ name: string() }).safeParse(null).success).toBe(false);
+  });
+
+  it('.passthrough() drops a __proto__ key instead of polluting the returned object prototype (security)', () => {
+    const S = object({ name: string() }).passthrough();
+    const payload = JSON.parse('{"name":"Ana","__proto__":{"polluted":1}}');
+    const result = S.safeParse(payload);
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(Object.getPrototypeOf(result.data)).toBe(Object.prototype);
+      expect((result.data as any).polluted).toBeUndefined();
+    }
+  });
+
+  it('.catchall() drops a __proto__ key instead of polluting the returned object prototype (security)', () => {
+    const S = object({ name: string() }).catchall(number());
+    const payload = JSON.parse('{"name":"Ana","__proto__":{"polluted":1},"extra":1}');
+    const result = S.safeParse(payload);
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(Object.getPrototypeOf(result.data)).toBe(Object.prototype);
+      expect((result.data as any).polluted).toBeUndefined();
+      expect(result.data).toMatchObject({ name: 'Ana', extra: 1 });
+    }
+  });
+
+  it('.catchall() marks the schema async when the catchall schema is async (regression: setting it post-construction must update _hasAsync)', () => {
+    registerValidatorAsync('UniqueCatchallHandle', { asyncFn: async (v) => v !== 'taken' });
+    const S = object({ name: string() }).catchall(string().check('UniqueCatchallHandle'));
+    expect(S._hasAsync).toBe(true);
+    expect(() => S.safeParse({ name: 'Ana', extra: 'taken' })).toThrow(/ParseAsync/i);
   });
 });

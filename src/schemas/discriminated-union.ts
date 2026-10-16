@@ -1,5 +1,5 @@
 import { Schema } from '../core/schema';
-import { INVALID } from '../core/types';
+import { INVALID, describeReceivedType } from '../core/types';
 import { ObjectSchema } from './object';
 import { literal } from './literal';
 import type { ParseContext } from '../core/context';
@@ -15,13 +15,13 @@ export class DiscriminatedUnionSchema<D extends string, V extends VariantMap> ex
 
   _parse(input: unknown, ctx: ParseContext): ParseResult<any> {
     if (typeof input !== 'object' || input === null) {
-      ctx.addIssue({ code: 'invalid_type', message: 'Expected an object' });
+      ctx.addIssue({ code: 'invalid_type', params: { expected: 'object', received: describeReceivedType(input) } });
       return INVALID;
     }
     const discValue = (input as Record<string, unknown>)[this.discriminatorKey];
     const variant = this.variants[discValue as string];
     if (!variant) {
-      ctx.addIssue({ code: 'invalid_discriminator', message: `Unknown "${this.discriminatorKey}" value`, params: { options: Object.keys(this.variants) } });
+      ctx.addIssue({ code: 'invalid_discriminator', params: { key: this.discriminatorKey, options: Object.keys(this.variants) } });
       return INVALID;
     }
     return variant._parse(input, ctx) as ParseResult<any>;

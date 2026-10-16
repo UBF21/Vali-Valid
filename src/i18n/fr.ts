@@ -112,4 +112,12 @@ export const fr: Record<string, string | ((...args: any[]) => string)> = {
     or: 'Au moins une des conditions doit être remplie.',
     not: 'La valeur ne doit pas satisfaire cette condition.',
     if: 'La validation conditionnelle a échoué.',
+    // Erreurs structurelles / de type
+    invalid_type: ({ expected, received }: { expected: string; received: string }) => `Attendu ${expected}, reçu ${received}.`,
+    union: 'Aucune variante ne correspond à la valeur fournie.',
+    invalid_discriminator: ({ key, options }: { key: string; options: string[] }) => `Valeur de "${key}" inconnue, attendu l'un de : ${options.join(', ')}.`,
+    literal: ({ expected }: { expected: unknown }) => `Valeur littérale attendue ${JSON.stringify(expected)}.`,
+    enum: ({ options }: { options: string[] }) => `Attendu l'un de : ${options.join(', ')}.`,
+    nativeEnum: ({ options }: { options?: Array<string | number> } = {}) => (options && options.length ? `Attendu l'un de : ${options.join(', ')}.` : "Une valeur d'énumération valide était attendue."),
+    unrecognizedKeys: ({ keys }: { keys: string[] }) => `Clé(s) non reconnue(s) : ${keys.join(', ')}.`,
 };

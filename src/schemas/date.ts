@@ -1,5 +1,5 @@
 import { Schema } from '../core/schema';
-import { valid, INVALID } from '../core/types';
+import { valid, INVALID, describeReceivedType } from '../core/types';
 import { runChecks } from '../core/run-checks';
 import type { ParseContext } from '../core/context';
 import type { ParseResult } from '../core/types';
@@ -8,7 +8,7 @@ import * as v from '../validators/date';
 export class DateSchema extends Schema<Date> {
   _parse(input: unknown, ctx: ParseContext): ParseResult<Date> {
     if (!(input instanceof Date) || Number.isNaN(input.getTime())) {
-      ctx.addIssue({ code: 'invalid_type', message: 'Expected a valid Date' });
+      ctx.addIssue({ code: 'invalid_type', params: { expected: 'date', received: describeReceivedType(input) } });
       return INVALID;
     }
     return runChecks(this._checks, input, ctx) ? valid(input) : INVALID;

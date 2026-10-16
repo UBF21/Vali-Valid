@@ -3,6 +3,7 @@ import { valid, INVALID } from '../core/types';
 import { withPathSegment } from '../core/context';
 import type { ParseContext } from '../core/context';
 import type { ParseResult } from '../core/types';
+import { describeReceivedType } from '../core/types';
 import * as v from '../validators/array';
 
 export function createArraySchema(SchemaClass: typeof SchemaBase) {
@@ -14,7 +15,7 @@ export function createArraySchema(SchemaClass: typeof SchemaBase) {
 
     _parse(input: unknown, ctx: ParseContext): ParseResult<T['_output'][]> {
       if (!Array.isArray(input)) {
-        ctx.addIssue({ code: 'invalid_type', message: 'Expected an array' });
+        ctx.addIssue({ code: 'invalid_type', params: { expected: 'array', received: describeReceivedType(input) } });
         return INVALID;
       }
       const output: T['_output'][] = [];

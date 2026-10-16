@@ -109,4 +109,12 @@ export const es: Record<string, string | ((...args: any[]) => string)> = {
     or: 'Al menos una de las condiciones debe cumplirse.',
     not: 'El valor no debe satisfacer esta condición.',
     if: 'La validación condicional falló.',
+    // Errores estructurales / de tipo
+    invalid_type: ({ expected, received }: { expected: string; received: string }) => `Se esperaba ${expected}, se recibió ${received}.`,
+    union: 'Ningún valor coincide con las variantes permitidas.',
+    invalid_discriminator: ({ key, options }: { key: string; options: string[] }) => `Valor de "${key}" desconocido, se esperaba uno de: ${options.join(', ')}.`,
+    literal: ({ expected }: { expected: unknown }) => `Se esperaba el valor literal ${JSON.stringify(expected)}.`,
+    enum: ({ options }: { options: string[] }) => `Se esperaba uno de: ${options.join(', ')}.`,
+    nativeEnum: ({ options }: { options?: Array<string | number> } = {}) => (options && options.length ? `Se esperaba uno de: ${options.join(', ')}.` : 'Se esperaba un valor de enumeración válido.'),
+    unrecognizedKeys: ({ keys }: { keys: string[] }) => `Clave(s) no reconocida(s): ${keys.join(', ')}.`,
 };

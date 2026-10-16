@@ -70,4 +70,18 @@ describe('refine/superRefine/transform/pipe', () => {
     expect(s.safeParse('hello')).toEqual({ success: true, data: 5 });
     expect(s.safeParse('').success).toBe(false); // length 0, fails positive()
   });
+
+  it('transform() with an async fn on an otherwise-sync schema: safeParse() throws a clear guard error instead of silently returning undefined (regression)', () => {
+    const s = new TestString().transform(async (v) => v.length);
+    // Static `_hasAsync` can't see the async fn until it's actually called — the schema.ts-level
+    // Promise safety net is what has to catch this, not the static flag.
+    expect(s._hasAsync).toBe(false);
+    expect(() => s.safeParse('hello')).toThrow(/ParseAsync/i);
+    expect(() => s.parse('hello')).toThrow(/ParseAsync/i);
+  });
+
+  it('transform() with an async fn: parseAsync() resolves correctly', async () => {
+    const s = new TestString().transform(async (v) => v.length);
+    await expect(s.parseAsync('hello')).resolves.toBe(5);
+  });
 });

@@ -11,11 +11,11 @@ export class NativeEnumSchema<T extends Record<string, string | number>> extends
   }
   _parse(input: unknown, ctx: ParseContext): ParseResult<T[keyof T]> {
     if (typeof input !== 'string' && typeof input !== 'number') {
-      ctx.addIssue({ code: 'nativeEnum', message: 'Expected a valid enum value' });
+      ctx.addIssue({ code: 'nativeEnum' });
       return INVALID;
     }
     if (!this.valuesSet.has(input)) {
-      ctx.addIssue({ code: 'nativeEnum', message: 'Expected a valid enum value', params: { options: Array.from(this.valuesSet) } });
+      ctx.addIssue({ code: 'nativeEnum', params: { options: Array.from(this.valuesSet) } });
       return INVALID;
     }
     return valid(input as T[keyof T]);

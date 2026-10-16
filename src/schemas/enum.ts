@@ -7,7 +7,7 @@ export class EnumSchema<T extends readonly string[]> extends Schema<T[number]> {
   constructor(private values: T) { super(); }
   _parse(input: unknown, ctx: ParseContext): ParseResult<T[number]> {
     if (typeof input !== 'string' || !this.values.includes(input)) {
-      ctx.addIssue({ code: 'enum', message: `Expected one of: ${this.values.join(', ')}`, params: { options: this.values } });
+      ctx.addIssue({ code: 'enum', params: { options: this.values } });
       return INVALID;
     }
     return valid(input as T[number]);

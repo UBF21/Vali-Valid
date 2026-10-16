@@ -112,4 +112,12 @@ export const de: Record<string, string | ((...args: any[]) => string)> = {
     or: 'Mindestens eine der Bedingungen muss erfüllt sein.',
     not: 'Der Wert darf diese Bedingung nicht erfüllen.',
     if: 'Die bedingte Validierung ist fehlgeschlagen.',
+    // Strukturelle / Typ-Fehler
+    invalid_type: ({ expected, received }: { expected: string; received: string }) => `Erwartet ${expected}, erhalten ${received}.`,
+    union: 'Keine Variante entspricht dem angegebenen Wert.',
+    invalid_discriminator: ({ key, options }: { key: string; options: string[] }) => `Unbekannter Wert für "${key}", erwartet einen von: ${options.join(', ')}.`,
+    literal: ({ expected }: { expected: unknown }) => `Erwarteter Literalwert ${JSON.stringify(expected)}.`,
+    enum: ({ options }: { options: string[] }) => `Erwartet einen von: ${options.join(', ')}.`,
+    nativeEnum: ({ options }: { options?: Array<string | number> } = {}) => (options && options.length ? `Erwartet einen von: ${options.join(', ')}.` : 'Ein gültiger Enum-Wert wurde erwartet.'),
+    unrecognizedKeys: ({ keys }: { keys: string[] }) => `Unbekannte(r) Schlüssel: ${keys.join(', ')}.`,
 };

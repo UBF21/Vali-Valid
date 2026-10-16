@@ -27,7 +27,7 @@ function runUnion(members: readonly AnySchema[], input: unknown, ctx: ParseConte
     if (outcome.matched) return valid(outcome.value);
     unionErrors.push(outcome.issues);
   }
-  ctx.addIssue({ code: 'union', message: 'No coincide ninguna variante', unionErrors });
+  ctx.addIssue({ code: 'union', unionErrors });
   return INVALID;
 }
 

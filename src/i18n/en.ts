@@ -109,4 +109,12 @@ export const en: Record<string, string | ((...args: any[]) => string)> = {
     or: 'At least one of the conditions must be met.',
     not: 'Value must not satisfy this condition.',
     if: 'Conditional validation failed.',
+    // Structural / type-mismatch errors
+    invalid_type: ({ expected, received }: { expected: string; received: string }) => `Expected ${expected}, received ${received}.`,
+    union: 'No variant matched the provided value.',
+    invalid_discriminator: ({ key, options }: { key: string; options: string[] }) => `Unknown "${key}" value, expected one of: ${options.join(', ')}.`,
+    literal: ({ expected }: { expected: unknown }) => `Expected literal value ${JSON.stringify(expected)}.`,
+    enum: ({ options }: { options: string[] }) => `Expected one of: ${options.join(', ')}.`,
+    nativeEnum: ({ options }: { options?: Array<string | number> } = {}) => (options && options.length ? `Expected one of: ${options.join(', ')}.` : 'Expected a valid enum value.'),
+    unrecognizedKeys: ({ keys }: { keys: string[] }) => `Unrecognized key(s): ${keys.join(', ')}.`,
 };
