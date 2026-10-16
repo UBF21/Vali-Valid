@@ -11,6 +11,11 @@ type MemberOutcome = { matched: true; value: unknown } | { matched: false; issue
 /** Tries a single union member against `input`, reporting match/issues without touching `ctx`. */
 function tryMember(member: AnySchema, input: unknown, ctx: ParseContext): MemberOutcome {
   const subCtx = createRootContext(input, { criteriaMode: ctx.criteriaMode, locale: ctx.locale });
+  // `createRootContext` always sets depth 0 (correct for a genuine root parse), but this is a
+  // nested sub-parse — propagate the parent's recursion depth so `lazy()`-recursive shapes that
+  // route through a union member still accumulate depth across levels. Without this, MAX_PARSE_DEPTH
+  // never fires for this recursion shape — see post-ship audit fix 3a.
+  subCtx.depth = ctx.depth;
   const result = member._parse(input, subCtx);
   if (result instanceof Promise) throw new Error('[vali-valid] Async union member in sync parse — use parseAsync().');
   if (result.status === 'valid' && subCtx.issues.length === 0) {

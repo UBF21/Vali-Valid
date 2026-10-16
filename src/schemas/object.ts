@@ -100,30 +100,46 @@ export class ObjectSchema<S extends Shape> extends Schema<InferShapeOutput<S>> {
     return this;
   }
 
+  // All six methods below construct a brand-new `ObjectSchema` instance from a derived shape.
+  // `_checks` (populated by `.refine()`/`.superRefine()`/`.check()`), `_unknownKeys` (strict/
+  // passthrough/strip mode) and `_catchallSchema` live on `this`, not on the shape, so a naive
+  // `new ObjectSchema(newShape)` silently drops all three — see post-ship audit fix 3b. Copying
+  // them onto the new instance is the fix. `_metaInfo` (describe/meta) is carried too, same
+  // root cause, same one-line fix. Preserving all of them on all six methods for consistency:
+  // pick/omit are a narrower view of the same object (mode/checks should still apply), and
+  // extend/merge are additive (the base schema's mode/checks are reasonable to keep too).
+  private cloneStateOnto<R extends ObjectSchema<any>>(next: R): R {
+    next._checks = [...this._checks];
+    next._unknownKeys = this._unknownKeys;
+    next._catchallSchema = this._catchallSchema;
+    next._metaInfo = { ...this._metaInfo };
+    return next;
+  }
+
   pick<K extends keyof S>(keys: K[]): ObjectSchema<Pick<S, K>> {
     const newShape = {} as Pick<S, K>;
     for (const k of keys) newShape[k] = this.shape[k];
-    return new ObjectSchema(newShape);
+    return this.cloneStateOnto(new ObjectSchema(newShape));
   }
 
   omit<K extends keyof S>(keys: K[]): ObjectSchema<Omit<S, K>> {
     const newShape = { ...this.shape } as Shape;
     for (const k of keys) delete newShape[k as string];
-    return new ObjectSchema(newShape as Omit<S, K>);
+    return this.cloneStateOnto(new ObjectSchema(newShape as Omit<S, K>));
   }
 
   extend<E extends Shape>(extension: E): ObjectSchema<S & E> {
-    return new ObjectSchema({ ...this.shape, ...extension } as S & E);
+    return this.cloneStateOnto(new ObjectSchema({ ...this.shape, ...extension } as S & E));
   }
 
   merge<O extends Shape>(other: ObjectSchema<O>): ObjectSchema<S & O> {
-    return new ObjectSchema({ ...this.shape, ...other.shape } as S & O);
+    return this.cloneStateOnto(new ObjectSchema({ ...this.shape, ...other.shape } as S & O));
   }
 
   partial(): ObjectSchema<{ [K in keyof S]: ReturnType<S[K]['optional']> }> {
     const newShape = {} as Shape;
     for (const k of Object.keys(this.shape)) newShape[k] = this.shape[k].optional();
-    return new ObjectSchema(newShape) as any;
+    return this.cloneStateOnto(new ObjectSchema(newShape)) as any;
   }
 
   deepPartial(): ObjectSchema<any> {
@@ -132,7 +148,7 @@ export class ObjectSchema<S extends Shape> extends Schema<InferShapeOutput<S>> {
       const field = this.shape[k];
       newShape[k] = field instanceof ObjectSchema ? field.deepPartial().optional() : field.optional();
     }
-    return new ObjectSchema(newShape);
+    return this.cloneStateOnto(new ObjectSchema(newShape));
   }
 }
 
