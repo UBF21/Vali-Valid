@@ -15,6 +15,8 @@ import { createUnionSchema } from '../schemas/union';
 import type { UnionSchema } from '../schemas/union';
 import { createIntersectionSchema } from '../schemas/intersection';
 import type { IntersectionSchema } from '../schemas/intersection';
+import { createWhenSchema } from '../modifiers/when';
+import type { WhenConfig, WhenSchema } from '../modifiers/when';
 import type { OptionalSchemaType } from '../modifiers/optional';
 import type { NullableSchemaType } from '../modifiers/nullable';
 import type { NullishSchemaType } from '../modifiers/nullish';
@@ -178,6 +180,11 @@ export abstract class Schema<Output = unknown, Input = Output> {
   and<S extends AnySchema>(other: S): IntersectionSchema<this, S> {
     return new IntersectionSchemaClass(this, other) as unknown as IntersectionSchema<this, S>;
   }
+
+  when(fieldOrFields: string | string[], config: WhenConfig<this>): WhenSchema<this> {
+    const fields = Array.isArray(fieldOrFields) ? fieldOrFields : [fieldOrFields];
+    return new WhenSchemaClass(this, fields, config) as unknown as WhenSchema<this>;
+  }
 }
 
 /**
@@ -199,6 +206,7 @@ const PipeSchemaClass = createPipeSchema(Schema);
 const ArraySchemaClass = createArraySchema(Schema);
 const UnionSchemaClass = createUnionSchema(Schema);
 const IntersectionSchemaClass = createIntersectionSchema(Schema);
+const WhenSchemaClass = createWhenSchema(Schema);
 
 export function union<Members extends readonly AnySchema[]>(members: Members): UnionSchema<Members> {
   return new UnionSchemaClass(members) as unknown as UnionSchema<Members>;
