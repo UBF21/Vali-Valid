@@ -1,0 +1,73 @@
+import { ValiValidError } from './error';
+import { createRootContext } from './context';
+import type { ParseContext } from './context';
+import type { ParseResult, SafeParseResult, ParseOptions } from './types';
+
+export type MessageArg = string | undefined;
+
+export interface Check {
+  code: string;
+  validate: (value: any, ctx: ParseContext) => boolean | Promise<boolean>;
+  msg?: string;
+  params?: Record<string, unknown>;
+  async?: boolean;
+}
+
+export abstract class Schema<Output = unknown, Input = Output> {
+  declare readonly _output: Output;
+  declare readonly _input: Input;
+
+  protected _checks: Check[] = [];
+  protected _metaInfo: { description?: string; data?: Record<string, unknown> } = {};
+  protected _hasAsyncFlag = false;
+
+  abstract _parse(input: unknown, ctx: ParseContext): ParseResult<Output>;
+
+  /** Identity by default — overridden by codec nodes (future). Reserved hook, see spec §7.2. */
+  _encode(value: Output): unknown {
+    return value;
+  }
+
+  get _hasAsync(): boolean {
+    return this._hasAsyncFlag;
+  }
+
+  protected _check(code: string, fn: (value: Output, ctx: ParseContext) => boolean, msg?: MessageArg, params?: Record<string, unknown>): this {
+    this._checks.push({ code, validate: fn, msg, params });
+    return this;
+  }
+
+  parse(input: unknown): Output {
+    if (this._hasAsync) {
+      throw new Error('[vali-valid] This schema has async rules; use parseAsync() instead.');
+    }
+    const ctx = createRootContext(input);
+    const result = this._parse(input, ctx);
+    if (result.status === 'invalid' || ctx.issues.length > 0) {
+      throw new ValiValidError(ctx.issues, input);
+    }
+    return (result as { status: 'valid'; value: Output }).value;
+  }
+
+  safeParse(input: unknown, options?: ParseOptions): SafeParseResult<Output> {
+    if (this._hasAsync) {
+      throw new Error('[vali-valid] This schema has async rules; use safeParseAsync() instead.');
+    }
+    const ctx = createRootContext(input, options);
+    const result = this._parse(input, ctx);
+    if (result.status === 'invalid' || ctx.issues.length > 0) {
+      return { success: false, error: new ValiValidError(ctx.issues, input) };
+    }
+    return { success: true, data: (result as { status: 'valid'; value: Output }).value };
+  }
+
+  describe(text: string): this {
+    this._metaInfo.description = text;
+    return this;
+  }
+
+  meta(data: Record<string, unknown>): this {
+    this._metaInfo.data = { ...this._metaInfo.data, ...data };
+    return this;
+  }
+}
