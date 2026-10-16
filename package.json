@@ -39,7 +39,8 @@
     "build": "tsup",
     "typecheck": "tsc --noEmit",
     "prepublishOnly": "npm run build",
-    "test": "vitest run"
+    "test": "vitest run",
+    "bench": "tsx bench/parse.bench.ts"
   },
   "keywords": [
     "typescript",
@@ -70,8 +71,12 @@
   },
   "devDependencies": {
     "@vitest/coverage-v8": "^2.1.9",
+    "tinybench": "^6.2.2",
     "tsup": "^8.0.0",
+    "tsx": "^4.23.15",
     "typescript": "^5.5.4",
-    "vitest": "^2.0.0"
+    "valibot": "^1.5.0",
+    "vitest": "^2.0.0",
+    "zod": "^4.6.7"
   }
 }
