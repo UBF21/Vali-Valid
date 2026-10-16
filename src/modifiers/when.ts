@@ -12,7 +12,7 @@ export interface WhenConfig<Base extends AnySchema> {
 
 export function createWhenSchema(SchemaClass: typeof SchemaBase) {
   return class WhenSchema<Base extends AnySchema> extends (SchemaClass as any) {
-    constructor(private base: Base, private fields: string[], private config: WhenConfig<Base>) {
+    constructor(private base: Base, protected readonly fields: string[], private config: WhenConfig<Base>) {
       super();
       (this as any)._hasAsyncFlag =
         base._hasAsync || config.then._hasAsync || (config.otherwise?._hasAsync ?? false);
