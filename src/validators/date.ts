@@ -1,7 +1,19 @@
 // Predicates ported unchanged from v3 `src/constants/index.ts` — same algorithms.
 // Do not reimplement — any change here must mirror a change in the v3 source.
 
-import { DateFormat, DateFormatExpressions } from '../types/index';
+export enum DateFormat {
+    'YYYY-MM-DD' = 'YYYY-MM-DD',
+    'DD-MM-YYYY' = 'DD-MM-YYYY',
+    'YYYY/MM/DD' = 'YYYY/MM/DD',
+    'DD/MM/YYYY' = 'DD/MM/YYYY',
+}
+
+export const DateFormatExpressions: Record<DateFormat, RegExp> = {
+    [DateFormat['YYYY-MM-DD']]: /^\d{4}-\d{2}-\d{2}$/,
+    [DateFormat['DD-MM-YYYY']]: /^\d{2}-\d{2}-\d{4}$/,
+    [DateFormat['YYYY/MM/DD']]: /^\d{4}\/\d{2}\/\d{2}$/,
+    [DateFormat['DD/MM/YYYY']]: /^\d{2}\/\d{2}\/\d{4}$/,
+};
 
 export const validateDateFormat = (value: string, format: DateFormat): boolean =>
     DateFormatExpressions[format].test(String(value));
