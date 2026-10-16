@@ -30,4 +30,40 @@ describe('coerce.*', () => {
     expect(coerce.boolean().safeParse('')).toEqual({ success: true, data: false });
     expect(coerce.boolean().safeParse('maybe').success).toBe(false);
   });
+
+  it('coerce.number() chains NumberSchema checks directly (no .pipe() needed)', () => {
+    expect(coerce.number().int().positive().safeParse('42')).toEqual({ success: true, data: 42 });
+    expect(coerce.number().int().positive().safeParse('42.5').success).toBe(false);
+    expect(coerce.number().int().positive().safeParse('-5').success).toBe(false);
+  });
+
+  it('coerce.string() chains StringSchema checks directly', () => {
+    expect(coerce.string().minLength(3).safeParse(12345)).toEqual({ success: true, data: '12345' });
+    expect(coerce.string().minLength(3).safeParse(5).success).toBe(false);
+  });
+
+  it('coerce.date() chains DateSchema checks directly', () => {
+    const minDate = new Date('2000-01-01');
+    expect(coerce.date().minDate(minDate).safeParse('2026-01-01').success).toBe(true);
+    expect(coerce.date().minDate(minDate).safeParse('1999-01-01').success).toBe(false);
+  });
+
+  it('coerce.boolean() regression — coercion unchanged after extending BooleanSchema', () => {
+    expect(coerce.boolean().safeParse(true)).toEqual({ success: true, data: true });
+    expect(coerce.boolean().safeParse('on')).toEqual({ success: true, data: true });
+  });
+
+  it('coerce schemas still run refine()/superRefine() after chain-method refactor', () => {
+    const r = coerce
+      .date()
+      .refine((d) => d.getFullYear() >= 2024, 'too old')
+      .safeParse('2000-01-01');
+    expect(r.success).toBe(false);
+
+    const ok = coerce
+      .number()
+      .refine((n) => n > 0, 'must be positive')
+      .safeParse('10');
+    expect(ok).toEqual({ success: true, data: 10 });
+  });
 });

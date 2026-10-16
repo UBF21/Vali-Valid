@@ -6,7 +6,10 @@ import type { ParseResult } from '../core/types';
 import * as v from '../validators/string';
 
 export class StringSchema extends Schema<string> {
-  private _mutators: Array<(s: string) => string> = [];
+  // public (not private) — same TS4094 constraint as Schema._checks (see schema.ts): now that
+  // CoerceStringSchema extends StringSchema, rollup-plugin-dts inlines this class as an
+  // anonymous class expression when bundling multiple entries, which forbids private members.
+  _mutators: Array<(s: string) => string> = [];
 
   // Declared return type matches the (sync-only) base signature — `parse()`/`safeParse()` already
   // guard on `_hasAsync` before ever calling `_parse`, and `parseAsync()`/`safeParseAsync()` already
