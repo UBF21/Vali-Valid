@@ -8,7 +8,16 @@ import type { ParseResult } from '../core/types';
 // assignability for every concrete schema subclass due to variance in the base class's
 // generic `this`-returning methods (e.g. `readonly()`); `unknown` avoids that footgun.
 export type Shape = Record<string, Schema<unknown, any>>;
-type InferShapeOutput<S extends Shape> = { [K in keyof S]: S[K]['_output'] };
+type OptionalKeys<S extends Shape> = { [K in keyof S]: undefined extends S[K]['_input'] ? K : never }[keyof S];
+type RequiredKeys<S extends Shape> = { [K in keyof S]: undefined extends S[K]['_input'] ? never : K }[keyof S];
+type MergedShapeOutput<S extends Shape> =
+  { [K in RequiredKeys<S>]: S[K]['_output'] } &
+  { [K in OptionalKeys<S>]?: S[K]['_output'] };
+// Flattens the intersection into a single object type. Without this, `expectTypeOf<T>()`
+// (the zero-arg form) mis-resolves its overload for a bare `{ a } & { b? }` intersection and
+// reports a bogus "Expected 1 arguments, but got 0" at every call site — flattening sidesteps
+// that `expect-type`/TS quirk and also gives cleaner hover types.
+type InferShapeOutput<S extends Shape> = { [K in keyof MergedShapeOutput<S>]: MergedShapeOutput<S>[K] };
 
 type UnknownKeyMode = 'strip' | 'strict' | 'passthrough';
 
