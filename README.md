@@ -1,6 +1,7 @@
-# vali-valid v3.1.0
+# vali-valid v4
 
-> Framework-agnostic TypeScript validation engine
+> Framework-agnostic TypeScript schema validation — a Zod-style `parse`/`safeParse` API with
+> ~60 built-in validators, 5 locales, and zero runtime dependencies.
 
 [![npm version](https://img.shields.io/npm/v/vali-valid?color=22d3ee&label=npm)](https://www.npmjs.com/package/vali-valid)
 [![license](https://img.shields.io/npm/l/vali-valid?color=22d3ee)](https://github.com/UBF21/Vali-Valid/blob/main/LICENSE)
@@ -8,17 +9,21 @@
 
 ---
 
-## What's new in v3
+## What's new in v4
 
-| Feature | v2 | v3.1.0 |
+v4 is a ground-up, breaking rewrite. The v3 engine (`ValiValid`, `rule()`/`RuleBuilder`,
+array-config validations) has been removed from the main entry point. See
+[`MIGRATION.md`](./MIGRATION.md) for the full v3 → v4 upgrade path, or
+[`vali-valid/compat`](#migrating-from-v3) for a transitional shim.
+
+| | v3.1.0 | v4.0.0 |
 |---|---|---|
-| Built-in validators | 63 | **74+** |
-| Framework support | React only | React, Vue 3, Svelte, Angular |
-| Build output | CJS only | **ESM + CJS dual build** |
-| i18n locales | en, es | **en, es, pt, fr, de** |
-| Rule syntax | Array config only | Array config + **fluent RuleBuilder** |
-| Core subpath | — | **`vali-valid/core`** (zero framework deps) |
-| Error shape per field | `string \| null` | **`string[] \| null`** (all errors) |
+| API shape | `new ValiValid(configs)` + array-config/`rule()` | Schema-first: `vv.object({...}).safeParse(data)` |
+| Type inference | Manual `FormErrors<T>` | `vv.infer<typeof schema>` |
+| Composition | Flat field list | `object`, `array`, `union`, `discriminatedUnion`, `intersection`, `tuple`, `record`, `set`, `map`, `.when()` |
+| Error collection | always all errors | `criteriaMode: 'all' \| 'firstError'` |
+| i18n | en, es, pt, fr, de | en, es, pt, fr, de (same locales, structural errors now localized too) |
+| Forms / frameworks | React hook baked in | `vali-valid/form`'s `FormController` (framework-agnostic; adapters consume it) |
 
 ---
 
@@ -26,313 +31,179 @@
 
 ```bash
 npm install vali-valid
-
-# Framework adapters (install the one you need)
-npm install vali-valid-react
-npm install vali-valid-vue
-npm install vali-valid-svelte
-npm install vali-valid-angular
 ```
 
 ---
 
-## Two ways to define validations
-
-Both syntaxes are fully supported and can be mixed freely.
-
-### Traditional (array config)
+## Quick start
 
 ```ts
-import { ValiValid, ValidationType } from 'vali-valid';
+import { vv } from 'vali-valid';
 
-type LoginForm = { email: string; password: string };
+const LoginSchema = vv.object({
+  email: vv.string().email(),
+  password: vv.string().minLength(8),
+});
 
-const engine = new ValiValid<LoginForm>([
-  {
-    field: 'email',
-    validations: [
-      { type: ValidationType.Required },
-      { type: ValidationType.Email },
-    ],
-  },
-  {
-    field: 'password',
-    validations: [
-      { type: ValidationType.Required },
-      { type: ValidationType.MinLength, value: 8 },
-    ],
-  },
-]);
-```
+type Login = vv.infer<typeof LoginSchema>;
 
-### Builder (fluent, new in v3)
-
-```ts
-import { ValiValid, rule } from 'vali-valid';
-
-type LoginForm = { email: string; password: string };
-
-const engine = new ValiValid<LoginForm>([
-  { field: 'email',    validations: rule().required().email().build() },
-  { field: 'password', validations: rule().required().minLength(8).passwordStrength().build() },
-]);
-```
-
-### Running validation
-
-```ts
-// Synchronous
-const errors = engine.validateSync({ email: 'bad', password: '123' });
-// { email: ['Invalid email address.'], password: ['Minimum 8 characters.', '...'] }
-
-// Asynchronous (required when using AsyncPattern or image dimension validators)
-const errors = await engine.validateAsync({ email: 'user@example.com', password: 'Secret1!' });
-// { email: null, password: null }
-
-// Single field
-const fieldErrors = engine.validateFieldSync('email', 'not-an-email');
-// ['Invalid email address.']
-```
-
----
-
-## React quick start
-
-Install the React adapter first: `npm install vali-valid-react`
-
-```tsx
-import { rule, useValiValid } from 'vali-valid-react';
-
-type RegisterForm = {
-  email: string;
-  password: string;
-  confirmPassword: string;
-};
-
-export function RegisterForm() {
-  const {
-    form,
-    errors,
-    isValid,
-    isValidating,
-    handleChange,
-    handleSubmit,
-    reset,
-  } = useValiValid<RegisterForm>({
-    initial: { email: '', password: '', confirmPassword: '' },
-    validateOnSubmit: true,
-    validations: [
-      { field: 'email',           validations: rule().required().email().build() },
-      { field: 'password',        validations: rule().required().minLength(8).passwordStrength().build() },
-      { field: 'confirmPassword', validations: rule().required().matchField('password', 'Passwords do not match.').build() },
-    ],
-  });
-
-  const onSubmit = handleSubmit(async (data) => {
-    await api.register(data);
-    reset();
-  });
-
-  return (
-    <form onSubmit={onSubmit}>
-      <input value={form.email} onChange={(e) => handleChange('email', e.target.value)} />
-      {errors.email?.map((msg, i) => <p key={i} className="error">{msg}</p>)}
-
-      <input type="password" value={form.password} onChange={(e) => handleChange('password', e.target.value)} />
-      {errors.password?.map((msg, i) => <p key={i} className="error">{msg}</p>)}
-
-      <input type="password" value={form.confirmPassword} onChange={(e) => handleChange('confirmPassword', e.target.value)} />
-      {errors.confirmPassword?.map((msg, i) => <p key={i} className="error">{msg}</p>)}
-
-      <button type="submit" disabled={!isValid || isValidating}>
-        {isValidating ? 'Validating…' : 'Register'}
-      </button>
-    </form>
-  );
+const result = LoginSchema.safeParse({ email: 'bad', password: '123' });
+if (!result.success) {
+  console.log(result.error.flatten());
+  // { email: ['Does not have email format.'], password: ['The field must have at least 8 characters.'] }
+} else {
+  const data: Login = result.data; // fully typed
 }
 ```
 
-### Hook options (v3.1.0)
+`parse()` throws a `ValiValidError` on failure; `safeParse()` never throws and returns
+`{ success: true; data }` or `{ success: false; error }`.
+
+### Named imports (equivalent, tree-shakes a bit better)
 
 ```ts
-useValiValid<T>({
-  initial: T;
-  validations?: FieldValidationConfig<T>[];
-  validateOnSubmit?: boolean;  // suppress errors until first submit attempt
-  debounceMs?: number;         // debounce async validation (ms, default 0)
-})
+import { object, string, number } from 'vali-valid';
+
+const schema = object({ id: number(), email: string().email() });
 ```
 
-### Additional hook methods (v3.1.0)
-
-| Method | Description |
-|---|---|
-| `trigger(field?)` | Programmatically validate one field or the entire form |
-| `clearErrors(field?)` | Clear errors for one field or all fields |
-| `setServerErrors(errors)` | Inject server-side validation messages |
-| `setValues(values)` | Pre-fill fields without triggering validation |
-| `addFieldValidation(field, rules)` | Add rules to a field at runtime |
-| `removeFieldValidation(field, type)` | Remove a specific rule type from a field |
-| `setFieldValidations(field, rules)` | Replace all rules for a field |
-| `clearFieldValidations(field)` | Remove all rules from a field |
+Every schema factory (`string`, `number`, `boolean`, `date`, `bigint`, `literal`, `enumSchema`,
+`nativeEnum`, `object`, `array`, `tuple`, `record`, `setSchema`, `mapSchema`, `union`,
+`discriminatedUnion`, `intersection`, `lazy`, `preprocess`, `coerce`) is also available on the
+`vv` namespace under its natural name (`vv.enum`, `vv.set`, `vv.map`, ...).
 
 ---
 
-## Core subpath export
-
-Use `vali-valid/core` to import the engine and builder with zero framework dependencies. Ideal for Vue, Svelte, Angular, or vanilla TypeScript.
+## Composing schemas
 
 ```ts
-import { ValiValid, rule, setLocale } from 'vali-valid/core';
+import { vv } from 'vali-valid';
 
-const engine = new ValiValid([
-  { field: 'username', validations: rule().required().minLength(3).alphaNumeric().build() },
-]);
+const Address = vv.object({ city: vv.string().minLength(2), zip: vv.string() });
 
-const errors = engine.validateFieldSync('username', 'ab!');
-// ['Minimum 3 characters.', 'Only alphanumeric characters are allowed.']
+const User = vv.object({
+  id: vv.number().int().positive(),
+  role: vv.enum(['admin', 'user'] as const),
+  address: Address,
+  tags: vv.array(vv.string()).arrayMinLength(1),
+  // conditional: `phone` becomes required only when role === 'admin'
+  phone: vv.string().optional().when('role', { is: 'admin', then: vv.string().required() }),
+});
+
+User.safeParse({ id: 1, role: 'admin', address: { city: 'Lima', zip: '15001' }, tags: ['a'] });
+// → success: false — `phone` is required because role is 'admin'
 ```
 
-The `vali-valid/core` entry is available in both ESM and CJS builds.
+Other composition primitives: `vv.union([a, b])` / `a.or(b)`, `vv.intersection(a, b)` / `a.and(b)`,
+`vv.discriminatedUnion('type', { click: ..., keypress: ... })`, `vv.tuple([a, b])`,
+`vv.record(keySchema, valueSchema)`, `vv.set(itemSchema)`, `vv.map(keySchema, valueSchema)`,
+`vv.lazy(() => Schema)` for recursive schemas.
+
+Object schemas also support `.pick()`, `.omit()`, `.extend()`, `.merge()`, `.partial()`,
+`.deepPartial()`, `.strict()` / `.passthrough()` / `.catchall(schema)` for unknown-key handling.
+
+---
+
+## Async validation
+
+Register an async rule (e.g. a uniqueness check against a database) and use `.parseAsync()` /
+`.safeParseAsync()`:
+
+```ts
+import { vv, registerValidatorAsync } from 'vali-valid';
+
+registerValidatorAsync('uniqueHandle', { asyncFn: async (v) => !(await db.handleTaken(v)) });
+
+const schema = vv.string().check('uniqueHandle');
+await schema.safeParseAsync('new-handle');
+```
+
+A schema with async rules throws a clear error if you call `.parse()`/`.safeParse()` on it by
+mistake — use the `*Async` variants instead.
+
+---
+
+## Error collection: `criteriaMode`
+
+By default every field's errors are collected in one pass (a key difference vs. Zod/Yup's
+fail-fast default):
+
+```ts
+schema.safeParse(data, { criteriaMode: 'all' });       // default — every error
+schema.safeParse(data, { criteriaMode: 'firstError' }); // stop at the first failing field
+```
 
 ---
 
 ## i18n
 
 ```ts
-import { setLocale } from 'vali-valid';
+import { vv } from 'vali-valid';
 
-setLocale('en'); // English (default)
-setLocale('es'); // Spanish
-setLocale('pt'); // Portuguese
-setLocale('fr'); // French
-setLocale('de'); // German
+vv.setLocale('en'); // English (default)
+vv.setLocale('es'); // Spanish
+vv.setLocale('pt'); // Portuguese
+vv.setLocale('fr'); // French
+vv.setLocale('de'); // German
 ```
 
-All built-in error messages are automatically translated for the active locale. You can also set a per-instance locale to keep SSR safe:
+All built-in messages — including type-mismatch and structural errors (`invalid_type`, `union`,
+`enum`, `literal`, etc.) — are localized. For SSR-safe, per-request locales without touching the
+global setting, pass `{ locale }` to `safeParse()`:
 
 ```ts
-const engine = new ValiValid(configs, { locale: 'fr' });
+schema.safeParse(data, { locale: 'fr' });
 ```
+
+Custom/extra locales: `vv.addLocale(code, overrides)`, `vv.extendLocale(code, overrides)`,
+`vv.detectLocale('es-MX')` → `'es'`.
 
 ---
 
-## Error structure (v3 breaking change)
+## Subpaths
 
-In v3, `FormErrors<T>` returns `string[] | null` per field instead of `string | null`.
-
-```ts
-type FormErrors<T> = { [key in keyof T]?: string[] | null };
-```
-
-| Value | Meaning |
+| Subpath | What it is |
 |---|---|
-| `string[]` | One or more validation error messages |
-| `null` | Field validated and passed |
-| `undefined` | Field not yet validated |
+| `vali-valid` | The full schema API (this README) |
+| `vali-valid/form` | `FormController` — framework-agnostic form state/validation binding, used by the satellite adapter packages (`vali-valid-react`, `-vue`, `-svelte`, `-angular`) |
+| `vali-valid/compat` | Transitional shim for v3 consumers — see [Migrating from v3](#migrating-from-v3) |
 
-Rendering errors:
-
-```tsx
-// All errors (recommended)
-{errors.email?.map((msg, i) => <p key={i}>{msg}</p>)}
-
-// First error only (v2 migration style)
-{errors.email?.[0] && <p>{errors.email[0]}</p>}
-```
+All subpaths ship ESM + CJS dual builds.
 
 ---
 
-## 74+ built-in validators
+## Migrating from v3
 
-### String
-`Required`, `MinLength`, `MaxLength`, `ExactLength`, `Email`, `Url`, `Alpha`, `AlphaNumeric`, `AlphaDash`, `LowerCase`, `UpperCase`, `NoWhitespace`, `NotEmpty`, `Contains`, `StartsWith`, `EndsWith`, `Slug`, `PasswordStrength`, `HexColor`, `IPv4`, `IPv6`, `UUID`, `MACAddress`, `Json`, `Phone`, `CreditCard`, `IBAN`, `PostalCode`, `Pattern`, `Base64`, `DataURI`, `MimeType`, `JWT`, `SemVer`, `NoHTML`
-
-### Numeric
-`DigitsOnly`, `NumberRange`, `NumberPositive`, `NumberNegative`, `Integer`, `MultipleOf`, `GreaterThan`, `LessThan`, `GreaterThanOrEqual`, `LessThanOrEqual`, `Precision`, `Finite`, `Port`
-
-### Date & Time
-`DateFormat`, `MinDate`, `MaxDate`, `FutureDate`, `PastDate`, `DateAfter`, `DateBefore`, `DateAfterField`, `DateBeforeField`, `DateRange`, `Time`
-
-### File & Image
-`FileType`, `FileSize`, `FileDimensions`, `ImageAspectRatio`, `ImageMinDimensions`, `ImageMaxDimensions`
-
-### Array
-`ArrayMinLength`, `ArrayMaxLength`, `ArrayExactLength`, `ArrayUnique`, `ArrayContains`, `ArrayItems`
-
-### Cross-field & Conditional
-`MatchField`, `NotMatchField`, `RequiredIf`, `RequiredUnless`, `OneOf`, `NotOneOf`, `Latitude`, `Longitude`
-
-### Logic modifiers
-`Optional`, `Nullable`, `Bail`, `Not`, `If`, `Or` (fluent `.or([...])`)
-
-### Async
-`AsyncPattern` — custom async function, runs after all sync rules pass
-
----
-
-## Engine options
+If you're upgrading an existing v3 project, start with [`MIGRATION.md`](./MIGRATION.md). For the
+fastest path, swap your import to keep existing `ValiValid`/`rule()` code working while you
+migrate incrementally:
 
 ```ts
-new ValiValid(configs, {
-  locale: 'en',           // per-instance locale (SSR-safe)
-  criteriaMode: 'all',    // 'all' (default) | 'firstError'
-  asyncTimeout: 5000,     // per-async-rule timeout in ms (0 = no timeout)
-})
+// Before (v3):
+import { ValiValid, rule } from 'vali-valid';
+// After (v4, transitional):
+import { ValiValid, rule } from 'vali-valid/compat';
 ```
 
----
-
-## RuleBuilder reference
-
-```ts
-import { rule } from 'vali-valid';
-
-// Basic chain
-rule().required().email().build()
-
-// Conditional and cross-field
-rule().required().matchField('password').build()
-rule().requiredIf('role', 'admin').minLength(10).build()
-
-// OR logic
-rule().or([
-  rule().email().build(),
-  rule().alphaNumeric().minLength(3).build(),
-]).build()
-
-// Bail on first failure (stop further checks)
-rule().bail().required().minLength(8).build()
-
-// Optional field (skip all rules if empty)
-rule().optional().email().build()
-```
+The compat shim covers `new ValiValid(configs)`, `.validateSync()`, `.validateFieldSync()`, and
+the `rule()` chain methods `required()`/`email()`/`minLength()`/`maxLength()`. It is a
+transitional aid, not a full reimplementation, and will be removed in v5 — see `MIGRATION.md` for
+the full native-API mapping.
 
 ---
 
-## Documentation
+## ~60 built-in validators
 
-Full API reference and guides: [vali-valid-docs.netlify.app](https://vali-valid-docs.netlify.app/)
+Validators are schema methods, not a standalone enum — e.g. `vv.string().minLength(3).email()`.
+Highlights by category:
 
-- [Getting started](./docs/en/getting-started.md)
-- [All validators](./docs/en/validators.md)
-- [RuleBuilder](./docs/en/builder.md)
-- [Async validation](./docs/en/async.md)
-- [Dynamic rules](./docs/en/dynamic.md)
-- [i18n](./docs/en/types.md)
-- [Engine API](./docs/en/engine.md)
-- [Hook API](./docs/en/hook.md)
+- **String**: `minLength`, `maxLength`, `exactLength`, `email`, `url`, `alpha`, `alphaNumeric`, `alphaDash`, `lowerCase`, `upperCase`, `noWhitespace`, `notEmpty`, `contains`, `startsWith`, `endsWith`, `slug`, `passwordStrength`, `hexColor`, `ipv4`, `ipv6`, `uuid`, `macAddress`, `json`, `phone`, `creditCard`, `iban`, `postalCode`, `pattern`, `base64`, `dataURI`, `mimeType`, `jwt`, `semVer`, `noHTML`, `time`
+- **Number**: `numberRange`, `numberPositive`, `numberNegative`, `integer`, `multipleOf`, `greaterThan`/`lessThan`/`greaterThanOrEqual`/`lessThanOrEqual`, `precision`, `finite`, `port`
+- **Date**: `minDate`, `maxDate`, `futureDate`, `pastDate`, `dateAfter`/`dateBefore`
+- **Array**: `arrayMinLength`, `arrayMaxLength`, `arrayExactLength`, `arrayUnique`, `arrayContains`
+- **Cross-field**: `.when()` for conditional schemas; `registerValidator`/`registerValidatorAsync` for custom plugins
 
----
-
-## Framework packages
-
-| Framework | Package | Status |
-|---|---|---|
-| React | `vali-valid-react` | Available |
-| Vue 3 | `vali-valid-vue` | Available |
-| Svelte | `vali-valid-svelte` | Available |
-| Angular | `vali-valid-angular` | Available |
+Full predicate list: `src/validators/*.ts`.
 
 ---
 

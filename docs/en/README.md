@@ -1,3 +1,9 @@
+> ⚠️ **v3 legacy documentation.** Everything below (and every file in this folder) describes the
+> removed v3 engine (`ValiValid`, `rule()`/`RuleBuilder`, array-config validations). v4.0.0
+> replaced it with a schema-first API (`vv.object({...}).safeParse(data)`). See
+> [`MIGRATION.md`](../../MIGRATION.md) and the top-level [README](../../README.md) for current
+> docs. A narrow subset of this v3 API survives for incremental migration under `vali-valid/compat`.
+
 # ValiValid v3.1.0 — English Documentation
 
 > React form validation library with sync/async rules, dynamic field management, and 74+ built-in validators.
