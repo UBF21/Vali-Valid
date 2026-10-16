@@ -1,6 +1,6 @@
 import { Schema } from '../core/schema';
 import type { AnySchema } from '../core/schema';
-import { valid, INVALID, describeReceivedType } from '../core/types';
+import { INVALID, describeReceivedType } from '../core/types';
 import { withPathSegment } from '../core/context';
 import type { ParseContext } from '../core/context';
 import type { ParseResult } from '../core/types';
@@ -36,7 +36,8 @@ export class TupleSchema<Items extends readonly AnySchema[]> extends Schema<Infe
         if (r.status === 'invalid') anyInvalid = true; else output.push(r.value);
       }
     }
-    return anyInvalid ? INVALID : valid(output as InferTuple<Items>);
+    if (anyInvalid) return INVALID;
+    return this.runOwnChecks(output as InferTuple<Items>, ctx) as ParseResult<InferTuple<Items>>;
   }
 }
 

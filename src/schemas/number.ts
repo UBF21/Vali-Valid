@@ -3,7 +3,6 @@ import { valid, INVALID, describeReceivedType } from '../core/types';
 import { runChecks, runChecksAsync } from '../core/run-checks';
 import type { ParseContext } from '../core/context';
 import type { ParseResult } from '../core/types';
-import { RULE_REGISTRY } from '../registry/rule-registry';
 import * as v from '../validators/number';
 
 export class NumberSchema extends Schema<number> {
@@ -34,18 +33,7 @@ export class NumberSchema extends Schema<number> {
   finite(msg?: string) { return this._check('finite', v.validateFinite, msg); }
   port(msg?: string) { return this._check('port', v.validatePort, msg); }
 
-  // NOTE: deviates from the brief's `require('../registry/rule-registry')` — that identifier has no
-  // type under this project's ESM-only tsconfig (no @types/node, module: esnext) and would fail
-  // `tsc --noEmit`. A normal static import gives the exact same runtime behavior without needing
-  // CommonJS interop (same correction applied in Task 7's StringSchema).
-  check(name: string, ...args: unknown[]): this {
-    const entry = RULE_REGISTRY.get(name);
-    if (!entry) throw new Error(`[vali-valid] Unknown validator "${name}".`);
-    if (entry.asyncFn) {
-      return this._checkAsync(name, (val) => entry.asyncFn!(val, ...args), undefined, { args });
-    }
-    return this._check(name, (val) => entry.fn!(val, ...args), undefined, { args });
-  }
+  // .check() (registry escape hatch) moved to the Schema base class — see post-ship audit fix 5.
 }
 
 export function number(): NumberSchema {

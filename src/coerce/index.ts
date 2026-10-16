@@ -1,5 +1,5 @@
 import { Schema } from '../core/schema';
-import { valid, INVALID } from '../core/types';
+import { INVALID } from '../core/types';
 import type { ParseContext } from '../core/context';
 import type { ParseResult } from '../core/types';
 
@@ -10,13 +10,14 @@ class CoerceNumberSchema extends Schema<number, unknown> {
       ctx.addIssue({ code: 'coerceNumber', message: 'Cannot coerce to a number' });
       return INVALID;
     }
-    return valid(n);
+    // See post-ship audit fix 1 — `.refine()`/`.superRefine()` must run on coerced schemas too.
+    return this.runOwnChecks(n, ctx) as ParseResult<number>;
   }
 }
 
 class CoerceStringSchema extends Schema<string, unknown> {
-  _parse(input: unknown, _ctx: ParseContext): ParseResult<string> {
-    return valid(String(input));
+  _parse(input: unknown, ctx: ParseContext): ParseResult<string> {
+    return this.runOwnChecks(String(input), ctx) as ParseResult<string>;
   }
 }
 
@@ -27,7 +28,7 @@ class CoerceDateSchema extends Schema<Date, unknown> {
       ctx.addIssue({ code: 'coerceDate', message: 'Cannot coerce to a valid Date' });
       return INVALID;
     }
-    return valid(d);
+    return this.runOwnChecks(d, ctx) as ParseResult<Date>;
   }
 }
 
@@ -36,11 +37,11 @@ const FALSY = new Set(['false', '0', 'no', 'off', '']);
 
 class CoerceBooleanSchema extends Schema<boolean, unknown> {
   _parse(input: unknown, ctx: ParseContext): ParseResult<boolean> {
-    if (typeof input === 'boolean') return valid(input);
+    if (typeof input === 'boolean') return this.runOwnChecks(input, ctx) as ParseResult<boolean>;
     if (typeof input === 'string') {
       const lower = input.toLowerCase();
-      if (TRUTHY.has(lower)) return valid(true);
-      if (FALSY.has(lower)) return valid(false);
+      if (TRUTHY.has(lower)) return this.runOwnChecks(true, ctx) as ParseResult<boolean>;
+      if (FALSY.has(lower)) return this.runOwnChecks(false, ctx) as ParseResult<boolean>;
     }
     ctx.addIssue({ code: 'coerceBoolean', message: `Cannot coerce "${String(input)}" to boolean — expected one of: true/false/1/0/yes/no/on/off` });
     return INVALID;

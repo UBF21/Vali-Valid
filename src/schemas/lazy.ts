@@ -1,5 +1,7 @@
 import { Schema } from '../core/schema';
+import { MAX_PARSE_DEPTH } from '../core/context';
 import type { ParseContext } from '../core/context';
+import { INVALID } from '../core/types';
 import type { ParseResult } from '../core/types';
 
 /**
@@ -14,13 +16,28 @@ export class LazySchema<S extends Schema<any, any>> extends Schema<S['_output'],
   }
 
   _parse(input: unknown, ctx: ParseContext): ParseResult<S['_output']> {
+    // Depth guard — see post-ship audit fix 3. Deeply-nested recursive input (the documented
+    // use case for `lazy()`) would otherwise recurse unbounded and crash with an uncaught
+    // RangeError before ever reaching `safeParse()`'s try/catch safety net.
+    if (ctx.depth >= MAX_PARSE_DEPTH) {
+      ctx.addIssue({ code: 'max_depth_exceeded', message: `Maximum recursion depth (${MAX_PARSE_DEPTH}) exceeded`, params: { maxDepth: MAX_PARSE_DEPTH } });
+      return INVALID as ParseResult<S['_output']>;
+    }
     const resolved = this.getter();
     this._hasAsyncFlag = resolved._hasAsync;
-    const result = resolved._parse(input, ctx);
+    ctx.depth++;
+    let result: ParseResult<S['_output']> | Promise<ParseResult<S['_output']>>;
+    try {
+      result = resolved._parse(input, ctx);
+    } finally {
+      ctx.depth--;
+    }
     if (result instanceof Promise) {
       throw new Error('[vali-valid] Async lazy schema in a sync parse — use parseAsync().');
     }
-    return result as ParseResult<S['_output']>;
+    if (result.status === 'invalid') return result as ParseResult<S['_output']>;
+    // See post-ship audit fix 1 — this wrapper's own `.refine()`/`.superRefine()` must run too.
+    return this.runOwnChecks(result.value, ctx) as unknown as ParseResult<S['_output']>;
   }
 }
 

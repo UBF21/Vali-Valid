@@ -1,5 +1,5 @@
 import { Schema } from '../core/schema';
-import { valid, INVALID, describeReceivedType } from '../core/types';
+import { INVALID, describeReceivedType } from '../core/types';
 import { withPathSegment } from '../core/context';
 import type { ParseContext } from '../core/context';
 import type { ParseResult } from '../core/types';
@@ -23,8 +23,9 @@ type UnknownKeyMode = 'strip' | 'strict' | 'passthrough';
 
 // Keys that would otherwise let attacker-controlled input set the returned object's own
 // prototype via bracket assignment (`output[k] = ...`) — dropped silently, same treatment
-// as a 'strip'-mode unknown key.
-const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+// as a 'strip'-mode unknown key. Exported so other modules doing their own unguarded key
+// lookups (e.g. discriminated-union.ts) reuse the same set instead of redefining it.
+export const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 export class ObjectSchema<S extends Shape> extends Schema<InferShapeOutput<S>> {
   private _unknownKeys: UnknownKeyMode = 'strip';
@@ -85,7 +86,10 @@ export class ObjectSchema<S extends Shape> extends Schema<InferShapeOutput<S>> {
     }
 
     ctx.parent = priorParent;
-    return anyInvalid ? INVALID : valid(output as InferShapeOutput<S>);
+    if (anyInvalid) return INVALID;
+    // See src/schemas/string.ts's `_parse()` comment for why a Promise can legitimately flow
+    // through this sync-declared return type: `parseAsync()`/`safeParseAsync()` already await it.
+    return this.runOwnChecks(output as InferShapeOutput<S>, ctx) as ParseResult<InferShapeOutput<S>>;
   }
 
   strict(): this { this._unknownKeys = 'strict'; return this; }

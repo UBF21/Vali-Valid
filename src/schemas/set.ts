@@ -1,6 +1,6 @@
 import { Schema } from '../core/schema';
 import type { AnySchema } from '../core/schema';
-import { valid, INVALID, describeReceivedType } from '../core/types';
+import { INVALID, describeReceivedType } from '../core/types';
 import { withPathSegment } from '../core/context';
 import type { ParseContext } from '../core/context';
 import type { ParseResult } from '../core/types';
@@ -24,7 +24,8 @@ export class SetSchema<T extends AnySchema> extends Schema<Set<T['_output']>> {
       if (r instanceof Promise) throw new Error('[vali-valid] Async item in a sync set parse — use parseAsync().');
       if (r.status === 'invalid') anyInvalid = true; else output.add(r.value);
     }
-    return anyInvalid ? INVALID : valid(output);
+    if (anyInvalid) return INVALID;
+    return this.runOwnChecks(output, ctx) as ParseResult<Set<T['_output']>>;
   }
 }
 

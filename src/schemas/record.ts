@@ -1,6 +1,6 @@
 import { Schema } from '../core/schema';
 import type { AnySchema } from '../core/schema';
-import { valid, INVALID, describeReceivedType } from '../core/types';
+import { INVALID, describeReceivedType } from '../core/types';
 import { withPathSegment } from '../core/context';
 import type { ParseContext } from '../core/context';
 import type { ParseResult } from '../core/types';
@@ -34,7 +34,8 @@ export class RecordSchema<K extends Schema<string, any>, V extends AnySchema> ex
       if (keyResult.status === 'invalid' || valResult.status === 'invalid') anyInvalid = true;
       else output[key] = valResult.value;
     }
-    return anyInvalid ? INVALID : valid(output as Record<string, V['_output']>);
+    if (anyInvalid) return INVALID;
+    return this.runOwnChecks(output as Record<string, V['_output']>, ctx) as ParseResult<Record<string, V['_output']>>;
   }
 }
 

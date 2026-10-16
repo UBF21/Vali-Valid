@@ -1,6 +1,6 @@
 import { Schema } from '../core/schema';
 import { INVALID, describeReceivedType } from '../core/types';
-import { ObjectSchema } from './object';
+import { ObjectSchema, UNSAFE_KEYS } from './object';
 import { literal } from './literal';
 import type { ParseContext } from '../core/context';
 import type { ParseResult } from '../core/types';
@@ -19,12 +19,21 @@ export class DiscriminatedUnionSchema<D extends string, V extends VariantMap> ex
       return INVALID;
     }
     const discValue = (input as Record<string, unknown>)[this.discriminatorKey];
-    const variant = this.variants[discValue as string];
-    if (!variant) {
+    // Guard against __proto__/constructor/prototype resolving to a live prototype-chain member
+    // instead of a real variant (which would crash on `.​_parse` not being a function) — see
+    // post-ship audit fix 2.
+    if (typeof discValue !== 'string' || UNSAFE_KEYS.has(discValue) || !Object.prototype.hasOwnProperty.call(this.variants, discValue)) {
       ctx.addIssue({ code: 'invalid_discriminator', params: { key: this.discriminatorKey, options: Object.keys(this.variants) } });
       return INVALID;
     }
-    return variant._parse(input, ctx) as ParseResult<any>;
+    const variant = this.variants[discValue];
+    const result = variant._parse(input, ctx) as ParseResult<any> | Promise<ParseResult<any>>;
+    if (result instanceof Promise) {
+      return result.then((r) => (r.status === 'invalid' ? INVALID : this.runOwnChecks(r.value, ctx))) as unknown as ParseResult<any>;
+    }
+    if (result.status === 'invalid') return INVALID;
+    // See post-ship audit fix 1 — this schema's own `.refine()`/`.superRefine()` must run too.
+    return this.runOwnChecks(result.value, ctx) as unknown as ParseResult<any>;
   }
 }
 

@@ -1,5 +1,5 @@
 import { Schema } from '../core/schema';
-import { valid, INVALID } from '../core/types';
+import { INVALID } from '../core/types';
 import type { ParseContext } from '../core/context';
 import type { ParseResult } from '../core/types';
 
@@ -10,7 +10,8 @@ export class EnumSchema<T extends readonly string[]> extends Schema<T[number]> {
       ctx.addIssue({ code: 'enum', params: { options: this.values } });
       return INVALID;
     }
-    return valid(input as T[number]);
+    // See post-ship audit fix 1 — `.refine()`/`.superRefine()` must run, not silently no-op.
+    return this.runOwnChecks(input as T[number], ctx) as unknown as ParseResult<T[number]>;
   }
 }
 

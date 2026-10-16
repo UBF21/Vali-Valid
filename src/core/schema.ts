@@ -2,6 +2,9 @@ import { ValiValidError } from './error';
 import { createRootContext } from './context';
 import type { ParseContext } from './context';
 import type { ParseResult, SafeParseResult, ParseOptions } from './types';
+import { valid, INVALID } from './types';
+import { runChecks, runChecksAsync } from './run-checks';
+import { RULE_REGISTRY } from '../registry/rule-registry';
 import { createOptionalSchema } from '../modifiers/optional';
 import { createNullableSchema } from '../modifiers/nullable';
 import { createNullishSchema } from '../modifiers/nullish';
@@ -68,12 +71,67 @@ export abstract class Schema<Output = unknown, Input = Output> {
     return this;
   }
 
+  /**
+   * Runs `this._checks` (populated by `.refine()`/`.superRefine()`/`.check()`) against an
+   * already-structurally-valid `value`. Every container schema (object/array/union/etc.) MUST
+   * call this at the end of a successful `_parse()` — it's the single choke point that makes
+   * refine/superRefine actually run instead of silently no-op'ing (see post-ship audit fix 1).
+   *
+   * Public (not protected) for the same reason as `_checks`/`_metaInfo` above — rollup-plugin-dts
+   * inlines `Schema` as an anonymous class expression when bundling multiple entries, and
+   * TS4094 forbids private/protected members on class expressions.
+   */
+  runOwnChecks(value: Output, ctx: ParseContext): ParseResult<Output> | Promise<ParseResult<Output>> {
+    if (this._checks.some((c) => c.async)) {
+      return runChecksAsync(this._checks, value, ctx).then((ok) => (ok ? valid(value) : INVALID));
+    }
+    return runChecks(this._checks, value, ctx) ? valid(value) : INVALID;
+  }
+
+  /**
+   * Registry escape hatch for custom validators registered via `registerValidator()`/
+   * `registerValidatorAsync()`. Lives on the base class so every schema (not just string/number)
+   * can use it (see post-ship audit fix 5).
+   */
+  check(name: string, ...args: unknown[]): this {
+    const entry = RULE_REGISTRY.get(name);
+    if (!entry) throw new Error(`[vali-valid] Unknown validator "${name}". Did you forget to call registerValidator()?`);
+    if (entry.asyncFn) {
+      return this._checkAsync(name, (val) => entry.asyncFn!(val as Output, ...args), undefined, { args });
+    }
+    return this._check(name, (val) => entry.fn!(val as Output, ...args), undefined, { args });
+  }
+
+  /**
+   * Invokes `this._parse()`, converting an uncaught `RangeError` (stack overflow from a deeply
+   * nested/recursive input — e.g. a `lazy()` schema past the depth guard, or a recursion shape
+   * the guard doesn't instrument) into a normal invalid result instead of letting it propagate
+   * out of `safeParse()`/`safeParseAsync()`, which must never throw. Only `RangeError` is
+   * converted — other errors (programmer-error guards, etc.) still propagate. See post-ship
+   * audit fix 3.
+   */
+  _invokeParse(input: unknown, ctx: ParseContext): ParseResult<Output> | Promise<ParseResult<Output>> {
+    const onOverflow = (e: unknown): ParseResult<Output> => {
+      if (e instanceof RangeError) {
+        ctx.addIssue({ code: 'max_depth_exceeded', message: 'Maximum call stack size exceeded — input is too deeply nested' });
+        return INVALID;
+      }
+      throw e;
+    };
+    try {
+      const result = this._parse(input, ctx);
+      return result instanceof Promise ? result.catch(onOverflow) : result;
+    } catch (e) {
+      return onOverflow(e);
+    }
+  }
+
   parse(input: unknown): Output {
     if (this._hasAsync) {
       throw new Error('[vali-valid] This schema has async rules; use parseAsync() instead.');
     }
     const ctx = createRootContext(input);
-    const result = this._parse(input, ctx);
+    const result = this._invokeParse(input, ctx);
     if (result instanceof Promise) {
       throw new Error('[vali-valid] Async result from a sync parse — use parseAsync().');
     }
@@ -88,7 +146,7 @@ export abstract class Schema<Output = unknown, Input = Output> {
       throw new Error('[vali-valid] This schema has async rules; use safeParseAsync() instead.');
     }
     const ctx = createRootContext(input, options);
-    const result = this._parse(input, ctx);
+    const result = this._invokeParse(input, ctx);
     if (result instanceof Promise) {
       throw new Error('[vali-valid] Async result from a sync parse — use safeParseAsync().');
     }
@@ -100,7 +158,7 @@ export abstract class Schema<Output = unknown, Input = Output> {
 
   async parseAsync(input: unknown): Promise<Output> {
     const ctx = createRootContext(input, undefined, true);
-    const result = await (this._parse(input, ctx) as ParseResult<Output> | Promise<ParseResult<Output>>);
+    const result = await this._invokeParse(input, ctx);
     if (result.status === 'invalid' || ctx.issues.length > 0) {
       throw new ValiValidError(ctx.issues, input);
     }
@@ -109,7 +167,7 @@ export abstract class Schema<Output = unknown, Input = Output> {
 
   async safeParseAsync(input: unknown, options?: ParseOptions): Promise<SafeParseResult<Output>> {
     const ctx = createRootContext(input, options, true);
-    const result = await (this._parse(input, ctx) as ParseResult<Output> | Promise<ParseResult<Output>>);
+    const result = await this._invokeParse(input, ctx);
     if (result.status === 'invalid' || ctx.issues.length > 0) {
       return { success: false, error: new ValiValidError(ctx.issues, input) };
     }

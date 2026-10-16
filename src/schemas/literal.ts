@@ -1,5 +1,5 @@
 import { Schema } from '../core/schema';
-import { valid, INVALID } from '../core/types';
+import { INVALID } from '../core/types';
 import type { ParseContext } from '../core/context';
 import type { ParseResult } from '../core/types';
 
@@ -10,7 +10,8 @@ export class LiteralSchema<T extends string | number | boolean> extends Schema<T
       ctx.addIssue({ code: 'literal', params: { expected: this.literalValue } });
       return INVALID;
     }
-    return valid(input as T);
+    // See post-ship audit fix 1 — `.refine()`/`.superRefine()` must run, not silently no-op.
+    return this.runOwnChecks(input as T, ctx) as unknown as ParseResult<T>;
   }
 }
 

@@ -1,5 +1,5 @@
 import type { Schema as SchemaBase, AnySchema } from '../core/schema';
-import { valid, INVALID } from '../core/types';
+import { INVALID } from '../core/types';
 import { withPathSegment } from '../core/context';
 import type { ParseContext } from '../core/context';
 import type { ParseResult } from '../core/types';
@@ -26,13 +26,11 @@ export function createArraySchema(SchemaClass: typeof SchemaBase) {
         if (result.status === 'invalid') { anyInvalid = true; if (ctx.criteriaMode === 'firstError') break; }
         else output.push(result.value);
       }
-      for (const check of (this as any)._checks) {
-        if (!check.validate(input, ctx)) {
-          anyInvalid = true;
-          ctx.addIssue({ code: check.code, message: check.msg, params: check.params });
-        }
-      }
-      return anyInvalid ? INVALID : valid(output);
+      if (anyInvalid) return INVALID;
+      // Runs `.refine()`/`.superRefine()`/`.check()` via the shared base helper instead of a
+      // hand-rolled loop — honors `criteriaMode: 'firstError'` and supports async checks (see
+      // post-ship audit fix 1).
+      return (this as any).runOwnChecks(output, ctx);
     }
 
     arrayMinLength(n: number, msg?: string) { return (this as any)._check('arrayMinLength', (val: unknown) => v.validateArrayMinLength(val, n), msg, { n }); }

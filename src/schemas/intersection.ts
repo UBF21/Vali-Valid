@@ -1,5 +1,5 @@
 import type { Schema as SchemaBase, AnySchema } from '../core/schema';
-import { valid, INVALID } from '../core/types';
+import { INVALID } from '../core/types';
 import type { ParseContext } from '../core/context';
 import type { ParseResult } from '../core/types';
 
@@ -24,7 +24,10 @@ export function createIntersectionSchema(SchemaClass: typeof SchemaBase) {
         throw new Error('[vali-valid] Async member in a sync intersection parse — use parseAsync().');
       }
       if (rA.status === 'invalid' || rB.status === 'invalid') return INVALID as ParseResult<A['_output'] & B['_output']>;
-      return valid(mergeValues(rA.value, rB.value)) as ParseResult<A['_output'] & B['_output']>;
+      const merged = mergeValues(rA.value, rB.value);
+      // See post-ship audit fix 1 — IntersectionSchema's own `.refine()`/`.superRefine()` must
+      // run against the merged value, not silently no-op.
+      return (this as any).runOwnChecks(merged, ctx);
     }
   };
 }

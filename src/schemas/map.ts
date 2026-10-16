@@ -1,6 +1,6 @@
 import { Schema } from '../core/schema';
 import type { AnySchema } from '../core/schema';
-import { valid, INVALID, describeReceivedType } from '../core/types';
+import { INVALID, describeReceivedType } from '../core/types';
 import { withPathSegment } from '../core/context';
 import type { ParseContext } from '../core/context';
 import type { ParseResult } from '../core/types';
@@ -29,7 +29,8 @@ export class MapSchema<K extends AnySchema, V extends AnySchema> extends Schema<
       else output.set(keyResult.value, valResult.value);
       i++;
     }
-    return anyInvalid ? INVALID : valid(output);
+    if (anyInvalid) return INVALID;
+    return this.runOwnChecks(output, ctx) as ParseResult<Map<K['_output'], V['_output']>>;
   }
 }
 

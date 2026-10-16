@@ -39,7 +39,11 @@ export function createUnionSchema(SchemaClass: typeof SchemaBase) {
     }
 
     _parse(input: unknown, ctx: ParseContext): ParseResult<InferUnion<Members>> {
-      return runUnion(this.members, input, ctx) as ParseResult<InferUnion<Members>>;
+      const result = runUnion(this.members, input, ctx);
+      if (result.status === 'invalid') return INVALID as ParseResult<InferUnion<Members>>;
+      // Runs this union's OWN `.refine()`/`.superRefine()` against the matched member's value —
+      // see post-ship audit fix 1 (UnionSchema previously never ran its own checks at all).
+      return (this as any).runOwnChecks(result.value, ctx);
     }
   };
 }
