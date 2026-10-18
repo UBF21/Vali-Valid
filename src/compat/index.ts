@@ -1,7 +1,12 @@
 import { object, type Shape } from '../schemas/object';
 import { string } from '../schemas/string';
 
-/** Minimal v3-shaped builder — covers the common chain subset, backed by StringSchema under the hood. */
+/**
+ * Minimal v3-shaped builder — a transitional shim, NOT a full v3 reimplementation. Covers only
+ * `required`/`email`/`minLength`/`maxLength`, backed by `StringSchema` under the hood. This
+ * module is removed in v5; migrate call sites to the native v4 `string()`/`object()` builder API.
+ * See `MIGRATION.md` for the full upgrade path.
+ */
 export class RuleBuilder {
   private inner = string();
   required(msg?: string) { this.inner = this.inner.required(msg); return this; }
@@ -10,11 +15,16 @@ export class RuleBuilder {
   maxLength(n: number, msg?: string) { this.inner = this.inner.maxLength(n, msg); return this; }
   build() { return this.inner; }
 }
+/** Creates a new `RuleBuilder` — v3-compat entry point, same scope limit as the class doc above. */
 export function rule(): RuleBuilder { return new RuleBuilder(); }
 
 type V3Config<T> = { field: keyof T; validations: ReturnType<RuleBuilder['build']> };
 
-/** Minimal v3-shaped engine — covers validateSync/validateFieldSync, backed by ObjectSchema. */
+/**
+ * Minimal v3-shaped engine — a transitional shim covering `validateSync`/`validateFieldSync`
+ * only, backed by `ObjectSchema`. NOT a full v3 reimplementation (no async validation, no
+ * array-config legacy syntax beyond what `rule()` produces). Removed in v5 — see `MIGRATION.md`.
+ */
 export class ValiValid<T extends Record<string, any>> {
   private schema;
   constructor(configs: V3Config<T>[]) {
@@ -23,6 +33,7 @@ export class ValiValid<T extends Record<string, any>> {
     this.schema = object(shape);
   }
 
+  /** Validates all `fields` at once; returns a map of every field to its errors (`null` if valid). */
   validateSync(fields: T): Record<keyof T, string[] | null> {
     const result = this.schema.safeParse(fields);
     const out = {} as Record<keyof T, string[] | null>;
@@ -35,6 +46,7 @@ export class ValiValid<T extends Record<string, any>> {
     return out;
   }
 
+  /** Validates one `field`'s `value` in isolation; returns its errors, or `null` if valid. */
   validateFieldSync(field: keyof T, value: unknown): string[] | null {
     const result = this.schema.safeParse({ [field]: value } as any);
     if (result.success) return null;

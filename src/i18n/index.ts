@@ -17,20 +17,28 @@ type MessageTable = Record<string, string | ((params?: Record<string, unknown>) 
 const mutableMessages: Record<string, MessageTable> = { ...messages };
 
 /**
- * Sets the global default locale for all ValiValid engine instances.
- * Individual engines can override this via `engine.setLocale()`.
+ * Sets the global default locale (module-level singleton) used by `getMessage()` and by any
+ * schema that doesn't request a locale explicitly.
+ *
+ * NOT SSR-SAFE: this mutates shared module state, so in a multi-request server process (SSR,
+ * serverless with a warm container) calling it from one request can leak into a concurrent
+ * request's error messages. For per-request/parse-time locale selection, pass the locale to
+ * `getMessageForLocale()` instead of calling `setLocale()`.
  * @param locale - One of the supported locales: 'en', 'es', 'pt', 'fr', 'de'
  */
 export function setLocale(locale: Locale): void {
     _locale = locale;
 }
 
+/** Reads the current global default locale set via `setLocale()` (default: `'en'`). */
 export function getLocale(): Locale {
     return _locale;
 }
 
 /**
- * Retrieves the error message for the given validation key in the active locale.
+ * Retrieves the error message for the given validation key in the global default locale (the
+ * one set via `setLocale()`). Same SSR caveat as `setLocale()` applies — prefer
+ * `getMessageForLocale()` when the locale must vary per request/parse call.
  * @param key - Message key (e.g. 'required', 'email', 'minLength')
  * @param params - Optional named params passed to the message function (e.g. { min: 3 })
  * @returns Formatted error message string

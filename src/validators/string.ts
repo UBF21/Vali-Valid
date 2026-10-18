@@ -44,6 +44,8 @@ const POSTAL_CODE_PATTERNS: Record<string, RegExp> = {
 
 // --- Predicates (verbatim bodies from v3) ---
 
+/** True unless `value` is "empty" for its type: blank/whitespace-only string, `null`/`undefined`,
+ * empty array, or an invalid `Date`. `0` and `false` are valid (not "empty"). */
 export const validateRequired = (value: any): boolean => {
   if (typeof value === 'string') return value.trim() !== '';
   if (typeof value === 'number') return true; // 0 is valid
@@ -54,56 +56,83 @@ export const validateRequired = (value: any): boolean => {
   return value !== null && value !== undefined;
 };
 
+/** Length >= `min` (inclusive). */
 export const validateMinLength = (value: string, min: number): boolean =>
   typeof value === 'string' && value.length >= min;
 
+/** Length <= `max` (inclusive). */
 export const validateMaxLength = (value: string, max: number): boolean =>
   typeof value === 'string' && value.length <= max;
 
+/** Length === `exact`. */
 export const validateExactLength = (value: string, exact: number): boolean =>
   typeof value === 'string' && value.length === exact;
 
+/** RFC-5321-ish email shape: local part <= 64 chars, domain <= 253 chars, TLD of letters only. */
 export const validateEmail = (value: string): boolean => REGEX_EMAIL.test(value);
 
+/** `http(s)://`/`ftp://` URL with no whitespace, up to 2048 chars after the scheme. */
 export const validateUrl = (value: string): boolean => REGEX_URL.test(value);
 
+/** Letters only (`a-zA-Z`), at least one character. */
 export const validateAlpha = (value: string): boolean => REGEX_ALPHA.test(value);
 
+/** Letters and digits only, at least one character. */
 export const validateAlphaNumeric = (value: string): boolean => REGEX_ALPHA_NUMERIC.test(value);
 
+/** Letters, digits, `_` and `-` only, at least one character. */
 export const validateAlphaDash = (v: string): boolean => REGEX_ALPHA_DASH.test(v);
 
+/** All-lowercase letters only, at least one character (no digits/symbols). */
 export const validateLowerCase = (value: string): boolean => REGEX_LOWER_CASE.test(value);
 
+/** All-uppercase letters only, at least one character (no digits/symbols). */
 export const validateUpperCase = (value: string): boolean => REGEX_UPPER_CASE.test(value);
 
+/** Non-empty and contains no whitespace characters anywhere. */
 export const validateNoWhitespace = (value: string): boolean => REGEX_NO_WHITESPACE.test(value);
 
+/** String type and non-blank after trimming (same semantics as `validateRequired` for strings only). */
 export const validateNotEmpty = (v: any): boolean => typeof v === 'string' && v.trim() !== '';
 
+/** `value` contains `substring` (case-sensitive, via `String.prototype.includes`). */
 export const validateContains = (value: string, substring: string): boolean =>
   typeof value === 'string' && value.includes(substring);
 
+/** `value` starts with `prefix` (case-sensitive). */
 export const validateStartsWith = (value: string, prefix: string): boolean =>
   typeof value === 'string' && value.startsWith(prefix);
 
+/** `value` ends with `suffix` (case-sensitive). */
 export const validateEndsWith = (value: string, suffix: string): boolean =>
   typeof value === 'string' && value.endsWith(suffix);
 
+/** Lowercase, URL-safe slug: lowercase alphanumeric segments joined by single hyphens (e.g. `my-post-title`). */
 export const validateSlug = (value: string): boolean => REGEX_SLUG.test(value);
 
+/** >= 8 chars with at least one lowercase, one uppercase, one digit, and one symbol.
+ * Length-checked (`> 128`) BEFORE the regex runs — the pattern's lookaheads re-scan the whole
+ * string per assertion, so an unbounded input would let a caller force a disproportionately
+ * expensive regex pass; 128 is comfortably above any real password while capping worst-case scan size. */
 export const validatePasswordStrength = (value: string): boolean => {
   if (typeof value !== 'string' || value.length > 128) return false;
   return REGEX_PASSWORD_STRENGTH.test(value);
 };
 
+/** 3- or 6-digit hex color, with a leading `#` (e.g. `#fff`, `#a1b2c3`). */
 export const validateHexColor = (value: string): boolean => REGEX_HEX_COLOR.test(value);
 
+/** Dotted-quad IPv4 address with each octet in `0-255`. */
 export const validateIPv4 = (value: string): boolean => REGEX_IPV4.test(value);
 
+/** IPv6 address (all standard forms incl. `::` compression, zone IDs, IPv4-mapped).
+ * Length-checked (`<= 45`, the longest possible valid IPv6 literal) BEFORE the regex runs,
+ * for the same reason as `validatePasswordStrength`/`validateDataURI` — the alternation-heavy
+ * pattern is expensive to backtrack over, so bounding input length up front caps worst-case scan size. */
 export const validateIPv6 = (value: string): boolean =>
   typeof value === 'string' && value.length <= 45 && REGEX_IPV6.test(value);
 
+/** UUID of the given RFC-4122 version (1/3/4/5); defaults to v4 when `version` is omitted. */
 export const validateUUID = (value: string, version?: 1 | 3 | 4 | 5): boolean => {
   if (version === 1) return REGEX_UUID_V1.test(value);
   if (version === 3) return REGEX_UUID_V3.test(value);
@@ -111,6 +140,7 @@ export const validateUUID = (value: string, version?: 1 | 3 | 4 | 5): boolean =>
   return REGEX_UUID_V4.test(value); // default v4
 };
 
+/** Parses as valid JSON (any JSON value, not just objects/arrays). */
 export const validateJson = (value: string): boolean => {
   try {
     JSON.parse(value);
@@ -120,8 +150,13 @@ export const validateJson = (value: string): boolean => {
   }
 };
 
+/** E.164-ish phone number (optional leading `+`, 7-15 digits, no leading `0`); internal
+ * whitespace is stripped before matching, so `"+1 555 123 4567"` is accepted. */
 export const validatePhone = (value: string): boolean => REGEX_PHONE.test(value.replace(/\s/g, ''));
 
+/** Passes the Luhn checksum and has a plausible card-number length (13-19 digits after
+ * stripping non-digit separators). Does NOT check issuer/BIN ranges — any Luhn-valid
+ * 13-19 digit sequence passes. */
 export const validateCreditCard = (value: string): boolean => {
   const digits = value.replace(/\D/g, '');
   if (digits.length < 13 || digits.length > 19) return false;
@@ -139,9 +174,14 @@ export const validateCreditCard = (value: string): boolean => {
   return sum % 10 === 0;
 };
 
+/** Contains no HTML-tag-shaped substring (`<...>`). A naive guard — not an XSS/sanitization
+ * tool, just rejects obvious markup in plain-text fields. */
 export const validateNoHTML = (value: string): boolean =>
   typeof value === 'string' && !/<[^>]*>/.test(value);
 
+/** Valid IBAN: length in range, and passes the mod-97 checksum (ISO 7064 MOD 97-10) after
+ * rearranging and converting letters to their numeric equivalents. Does not verify the
+ * country-specific BBAN length/format beyond the generic bounds check. */
 export const validateIBAN = (value: string): boolean => {
   const iban = value.replace(/\s+/g, '').toUpperCase();
   if (iban.length < 15 || iban.length > 34) return false;
@@ -157,17 +197,23 @@ export const validateIBAN = (value: string): boolean => {
   return remainder === 1;
 };
 
+/** Matches the postal-code pattern for `country` (ISO 3166-1 alpha-2, case-insensitive) against
+ * `POSTAL_CODE_PATTERNS`. A `country` with no entry in that table is REJECTED (returns `false`),
+ * not treated as a pass-through — there is no permissive fallback for unmapped countries. */
 export const validatePostalCode = (value: string, country: string): boolean => {
   const pattern = POSTAL_CODE_PATTERNS[country.toUpperCase()];
   if (!pattern) return false;
   return pattern.test(value);
 };
 
+/** Valid Semantic Versioning 2.0.0 string (`MAJOR.MINOR.PATCH` with optional `-prerelease`/`+build`). */
 export const validateSemVer = (value: string): boolean => REGEX_SEMVER.test(value);
 
+/** Non-empty, valid Base64 alphabet, and length is a multiple of 4 (standard padding rules). */
 export const validateBase64 = (value: string): boolean =>
   typeof value === 'string' && value.length > 0 && REGEX_BASE64.test(value) && value.length % 4 === 0;
 
+/** MAC address in colon- or hyphen-separated hex-octet form (e.g. `00:1A:2B:3C:4D:5E`). */
 export const validateMACAddress = (value: string): boolean => REGEX_MAC.test(value);
 
 // Pre-check bails before the regex runs, same precedent as validateIPv6 (45) / validatePasswordStrength
@@ -176,9 +222,14 @@ export const validateMACAddress = (value: string): boolean => REGEX_MAC.test(val
 // while still rejecting a megabytes-sized synchronous regex scan.
 const MAX_DATA_URI_LENGTH = 350_000;
 
+/** Valid `data:<mime>;base64,<payload>` URI. See `MAX_DATA_URI_LENGTH` above for why length is
+ * capped before the regex runs. */
 export const validateDataURI = (value: string): boolean =>
   typeof value === 'string' && value.length <= MAX_DATA_URI_LENGTH && REGEX_DATA_URI.test(value);
 
+/** `value`'s MIME type (a string directly, or a `.type` property on a File/Blob-like object) is
+ * one of `allowedTypes`. Entries ending in `/*` match by prefix (e.g. `"image/*"` matches
+ * `"image/png"`); other entries require an exact match. */
 export const validateMimeType = (value: any, allowedTypes: string[]): boolean => {
   const mimeType: string =
     typeof value === 'string' ? value :
@@ -193,7 +244,10 @@ export const validateMimeType = (value: any, allowedTypes: string[]): boolean =>
   });
 };
 
+/** Shape-only JWT check: three `.`-separated base64url segments (signature segment may be empty,
+ * e.g. an `alg: none` token). Does NOT verify the signature or decode/validate the payload. */
 export const validateJWT = (v: string): boolean => REGEX_JWT.test(v);
 
+/** Non-empty string of ASCII digits only (no sign, no decimal point). */
 export const validateDigitsOnly = (value: any): boolean =>
   typeof value === 'string' && REGEX_ONLY_NUMBERS_STRING.test(value);
