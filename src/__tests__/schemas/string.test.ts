@@ -95,9 +95,8 @@ describe('StringSchema', () => {
     expect(string().postalCode('US').safeParse('abcde').success).toBe(false);
   });
 
-  it('postalCode() falls back to a generic non-whitespace pattern for an unknown country', () => {
-    expect(string().postalCode('ZZ').safeParse('anything').success).toBe(true);
-    expect(string().postalCode('ZZ').safeParse('').success).toBe(false);
+  it('postalCode() rejects an unmapped country code instead of a permissive fallback', () => {
+    expect(string().postalCode('ZZ').safeParse('anything-nonempty').success).toBe(false);
   });
 
   it('mimeType() check accepts an exact match and a wildcard match, rejects a mismatch', () => {
@@ -118,5 +117,31 @@ describe('StringSchema', () => {
 
   it('toUpperCase() mutator runs before checks', () => {
     expect(string().toUpperCase().safeParse('abc')).toEqual({ success: true, data: 'ABC' });
+  });
+
+  describe('Zod-familiarity aliases', () => {
+    it('min() is identical to minLength() for a passing and a failing case', () => {
+      expect(string().min(3).safeParse('abc')).toEqual(string().minLength(3).safeParse('abc'));
+      const alias = string().min(3).safeParse('ab');
+      const canonical = string().minLength(3).safeParse('ab');
+      expect(alias.success).toBe(false);
+      expect(alias).toEqual(canonical);
+    });
+
+    it('max() is identical to maxLength() for a passing and a failing case', () => {
+      expect(string().max(3).safeParse('ab')).toEqual(string().maxLength(3).safeParse('ab'));
+      const alias = string().max(3).safeParse('abcd');
+      const canonical = string().maxLength(3).safeParse('abcd');
+      expect(alias.success).toBe(false);
+      expect(alias).toEqual(canonical);
+    });
+
+    it('length() is identical to exactLength() for a passing and a failing case', () => {
+      expect(string().length(3).safeParse('abc')).toEqual(string().exactLength(3).safeParse('abc'));
+      const alias = string().length(3).safeParse('ab');
+      const canonical = string().exactLength(3).safeParse('ab');
+      expect(alias.success).toBe(false);
+      expect(alias).toEqual(canonical);
+    });
   });
 });

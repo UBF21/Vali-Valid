@@ -33,6 +33,28 @@ export class NumberSchema extends Schema<number> {
   finite(msg?: string) { return this._check('finite', v.validateFinite, msg); }
   port(msg?: string) { return this._check('port', v.validatePort, msg); }
 
+  /**
+   * @alias Thin convenience alias for `.greaterThanOrEqual()` — same inclusive semantics
+   * (`value >= n`). Provided for developers coming from Zod (`z.number().min()`, which is
+   * inclusive); maps to the `*OrEqual` variant, NOT the exclusive `.greaterThan()` — passing
+   * exactly `n` succeeds here, same as `.greaterThanOrEqual()`, unlike `.greaterThan()` which
+   * would reject it. The canonical, documented method on this library is
+   * `.greaterThanOrEqual()`. Error codes, i18n messages, and `.check()` registry lookups all use
+   * the canonical name — this alias exists purely for chaining ergonomics.
+   */
+  min(n: number, msg?: string) { return this.greaterThanOrEqual(n, msg); }
+
+  /**
+   * @alias Thin convenience alias for `.lessThanOrEqual()` — same inclusive semantics
+   * (`value <= n`). Provided for developers coming from Zod (`z.number().max()`, which is
+   * inclusive); maps to the `*OrEqual` variant, NOT the exclusive `.lessThan()` — passing
+   * exactly `n` succeeds here, same as `.lessThanOrEqual()`, unlike `.lessThan()` which would
+   * reject it. The canonical, documented method on this library is `.lessThanOrEqual()`. Error
+   * codes, i18n messages, and `.check()` registry lookups all use the canonical name — this
+   * alias exists purely for chaining ergonomics.
+   */
+  max(n: number, msg?: string) { return this.lessThanOrEqual(n, msg); }
+
   // .check() (registry escape hatch) moved to the Schema base class — see post-ship audit fix 5.
 }
 

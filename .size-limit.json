@@ -15,6 +15,6 @@
     "name": "full vv namespace (worst case)",
     "path": "dist/esm/index.mjs",
     "import": "{ vv }",
-    "limit": "12.8 KB"
+    "limit": "12.85 KB"
   }
 ]

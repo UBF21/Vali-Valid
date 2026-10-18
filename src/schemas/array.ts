@@ -38,6 +38,33 @@ export function createArraySchema(SchemaClass: typeof SchemaBase) {
     arrayExactLength(n: number, msg?: string) { return (this as any)._check('arrayExactLength', (val: unknown) => v.validateArrayExactLength(val, n), msg, { n }); }
     arrayUnique(msg?: string) { return (this as any)._check('arrayUnique', v.validateArrayUnique, msg); }
     arrayContains(needle: unknown, msg?: string) { return (this as any)._check('arrayContains', (val: unknown) => v.validateArrayContains(val, needle), msg, { needle }); }
+
+    /**
+     * @alias Thin convenience alias for `.arrayMinLength()` — same inclusive-length semantics
+     * (`array.length >= n`). Provided for developers coming from Zod (`z.array().min()`); the
+     * canonical, documented method on this library is `.arrayMinLength()`. Error codes, i18n
+     * messages, and `.check()` registry lookups all use the canonical name — this alias exists
+     * purely for chaining ergonomics.
+     */
+    min(n: number, msg?: string) { return this.arrayMinLength(n, msg); }
+
+    /**
+     * @alias Thin convenience alias for `.arrayMaxLength()` — same inclusive-length semantics
+     * (`array.length <= n`). Provided for developers coming from Zod (`z.array().max()`); the
+     * canonical, documented method on this library is `.arrayMaxLength()`. Error codes, i18n
+     * messages, and `.check()` registry lookups all use the canonical name — this alias exists
+     * purely for chaining ergonomics.
+     */
+    max(n: number, msg?: string) { return this.arrayMaxLength(n, msg); }
+
+    /**
+     * @alias Thin convenience alias for `.arrayExactLength()` — same exact-length semantics
+     * (`array.length === n`). Provided for developers coming from Zod (`z.array().length()`); the
+     * canonical, documented method on this library is `.arrayExactLength()`. Error codes, i18n
+     * messages, and `.check()` registry lookups all use the canonical name — this alias exists
+     * purely for chaining ergonomics.
+     */
+    length(n: number, msg?: string) { return this.arrayExactLength(n, msg); }
   };
 }
 
@@ -52,6 +79,9 @@ export type ArraySchema<T extends AnySchema> = SchemaBase<T['_output'][], T['_ou
   arrayExactLength(n: number, msg?: string): ArraySchema<T>;
   arrayUnique(msg?: string): ArraySchema<T>;
   arrayContains(needle: unknown, msg?: string): ArraySchema<T>;
+  min(n: number, msg?: string): ArraySchema<T>;
+  max(n: number, msg?: string): ArraySchema<T>;
+  length(n: number, msg?: string): ArraySchema<T>;
 };
 
 // Standalone factory — `array(item)` is just `item.array()`.

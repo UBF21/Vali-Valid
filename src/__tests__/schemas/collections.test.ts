@@ -26,6 +26,32 @@ describe('ArraySchema', () => {
   it('rejects non-arrays', () => {
     expect(array(string()).safeParse('nope').success).toBe(false);
   });
+
+  describe('Zod-familiarity aliases', () => {
+    it('min() is identical to arrayMinLength() for a passing and a failing case', () => {
+      expect(array(number()).min(2).safeParse([1, 2])).toEqual(array(number()).arrayMinLength(2).safeParse([1, 2]));
+      const alias = array(number()).min(2).safeParse([1]);
+      const canonical = array(number()).arrayMinLength(2).safeParse([1]);
+      expect(alias.success).toBe(false);
+      expect(alias).toEqual(canonical);
+    });
+
+    it('max() is identical to arrayMaxLength() for a passing and a failing case', () => {
+      expect(array(number()).max(2).safeParse([1])).toEqual(array(number()).arrayMaxLength(2).safeParse([1]));
+      const alias = array(number()).max(2).safeParse([1, 2, 3]);
+      const canonical = array(number()).arrayMaxLength(2).safeParse([1, 2, 3]);
+      expect(alias.success).toBe(false);
+      expect(alias).toEqual(canonical);
+    });
+
+    it('length() is identical to arrayExactLength() for a passing and a failing case', () => {
+      expect(array(number()).length(2).safeParse([1, 2])).toEqual(array(number()).arrayExactLength(2).safeParse([1, 2]));
+      const alias = array(number()).length(2).safeParse([1]);
+      const canonical = array(number()).arrayExactLength(2).safeParse([1]);
+      expect(alias.success).toBe(false);
+      expect(alias).toEqual(canonical);
+    });
+  });
 });
 
 describe('tuple/record/set/map', () => {

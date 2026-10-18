@@ -159,7 +159,7 @@ export const validateIBAN = (value: string): boolean => {
 
 export const validatePostalCode = (value: string, country: string): boolean => {
   const pattern = POSTAL_CODE_PATTERNS[country.toUpperCase()];
-  if (!pattern) return /^\S+$/.test(value);
+  if (!pattern) return false;
   return pattern.test(value);
 };
 

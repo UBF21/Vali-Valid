@@ -74,6 +74,27 @@ Every schema factory (`string`, `number`, `boolean`, `date`, `bigint`, `literal`
 
 ---
 
+## Coming from Zod?
+
+A handful of thin, optional aliases exist purely to lower the switching cost — they do not
+replace or deprecate the library's own method names:
+
+- `string().min(n)` / `.max(n)` / `.length(n)`
+- `array(item).min(n)` / `.max(n)` / `.length(n)`
+- `number().min(n)` / `.max(n)` (inclusive, matching `z.number().min()`/`.max()` exactly)
+
+Each alias is a one-line delegation to a canonical method — no reimplemented logic, no behavior
+difference. The canonical names are what's used throughout error codes, i18n messages, and the
+rest of this README, so learn those first:
+
+- `minLength` / `maxLength` / `exactLength` (strings)
+- `arrayMinLength` / `arrayMaxLength` / `arrayExactLength` (arrays)
+- `greaterThanOrEqual` / `lessThanOrEqual` (numbers)
+
+The aliases are sugar for familiarity, not a second parallel API to learn.
+
+---
+
 ## Composing schemas
 
 ```ts

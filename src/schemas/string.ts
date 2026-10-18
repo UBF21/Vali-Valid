@@ -74,6 +74,33 @@ export class StringSchema extends Schema<string> {
   digitsOnly(msg?: string) { return this._check('digitsOnly', v.validateDigitsOnly, msg); }
   pattern(re: RegExp, msg?: string) { return this._check('pattern', (val) => re.test(val), msg); }
 
+  /**
+   * @alias Thin convenience alias for `.minLength()` — same inclusive-length semantics
+   * (`length >= n`). Provided for developers coming from Zod (`z.string().min()`); the
+   * canonical, documented method on this library is `.minLength()`. Error codes, i18n messages,
+   * and `.check()` registry lookups all use the canonical name — this alias exists purely for
+   * chaining ergonomics.
+   */
+  min(n: number, msg?: string): this { return this.minLength(n, msg); }
+
+  /**
+   * @alias Thin convenience alias for `.maxLength()` — same inclusive-length semantics
+   * (`length <= n`). Provided for developers coming from Zod (`z.string().max()`); the
+   * canonical, documented method on this library is `.maxLength()`. Error codes, i18n messages,
+   * and `.check()` registry lookups all use the canonical name — this alias exists purely for
+   * chaining ergonomics.
+   */
+  max(n: number, msg?: string): this { return this.maxLength(n, msg); }
+
+  /**
+   * @alias Thin convenience alias for `.exactLength()` — same exact-length semantics
+   * (`length === n`). Provided for developers coming from Zod (`z.string().length()`); the
+   * canonical, documented method on this library is `.exactLength()`. Error codes, i18n messages,
+   * and `.check()` registry lookups all use the canonical name — this alias exists purely for
+   * chaining ergonomics.
+   */
+  length(n: number, msg?: string): this { return this.exactLength(n, msg); }
+
   // .check() (registry escape hatch) moved to the Schema base class — see post-ship audit fix 5.
 }
 

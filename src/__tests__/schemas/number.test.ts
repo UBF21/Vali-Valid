@@ -54,4 +54,32 @@ describe('NumberSchema', () => {
     expect(number().port().safeParse(8080)).toEqual({ success: true, data: 8080 });
     expect(number().port().safeParse(99999).success).toBe(false);
   });
+
+  describe('Zod-familiarity aliases', () => {
+    it('min() is identical to greaterThanOrEqual(), including issue codes, for a passing and a failing case', () => {
+      expect(number().min(5).safeParse(5)).toEqual(number().greaterThanOrEqual(5).safeParse(5));
+      const alias = number().min(5).safeParse(4);
+      const canonical = number().greaterThanOrEqual(5).safeParse(4);
+      expect(alias.success).toBe(false);
+      expect(alias).toEqual(canonical);
+    });
+
+    it('min() boundary: passes at exactly n (inclusive, like greaterThanOrEqual), NOT wired to the exclusive greaterThan()', () => {
+      expect(number().min(10).safeParse(10).success).toBe(true);
+      expect(number().greaterThan(10).safeParse(10).success).toBe(false); // sanity: exclusive variant fails at the boundary
+    });
+
+    it('max() is identical to lessThanOrEqual(), including issue codes, for a passing and a failing case', () => {
+      expect(number().max(5).safeParse(5)).toEqual(number().lessThanOrEqual(5).safeParse(5));
+      const alias = number().max(5).safeParse(6);
+      const canonical = number().lessThanOrEqual(5).safeParse(6);
+      expect(alias.success).toBe(false);
+      expect(alias).toEqual(canonical);
+    });
+
+    it('max() boundary: passes at exactly n (inclusive, like lessThanOrEqual), NOT wired to the exclusive lessThan()', () => {
+      expect(number().max(10).safeParse(10).success).toBe(true);
+      expect(number().lessThan(10).safeParse(10).success).toBe(false); // sanity: exclusive variant fails at the boundary
+    });
+  });
 });
