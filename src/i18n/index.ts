@@ -10,33 +10,47 @@ let _locale: Locale = 'en';
 
 const messages: Record<Locale, Record<string, string | ((...args: any[]) => string)>> = { en, es, pt, fr, de };
 
+type MessageTable = Record<string, string | ((params?: Record<string, unknown>) => string)>;
+
+// `messages` becomes mutable to support runtime registration (still only written to via these
+// two functions below — never mutated directly elsewhere, keeping it effectively append-only).
+const mutableMessages: Record<string, MessageTable> = { ...messages };
+
 /**
- * Sets the global default locale for all ValiValid engine instances.
- * Individual engines can override this via `engine.setLocale()`.
+ * Sets the global default locale (module-level singleton) used by `getMessage()` and by any
+ * schema that doesn't request a locale explicitly.
+ *
+ * NOT SSR-SAFE: this mutates shared module state, so in a multi-request server process (SSR,
+ * serverless with a warm container) calling it from one request can leak into a concurrent
+ * request's error messages. For per-request/parse-time locale selection, pass the locale to
+ * `getMessageForLocale()` instead of calling `setLocale()`.
  * @param locale - One of the supported locales: 'en', 'es', 'pt', 'fr', 'de'
  */
 export function setLocale(locale: Locale): void {
     _locale = locale;
 }
 
+/** Reads the current global default locale set via `setLocale()` (default: `'en'`). */
 export function getLocale(): Locale {
     return _locale;
 }
 
 /**
- * Retrieves the error message for the given validation key in the active locale.
+ * Retrieves the error message for the given validation key in the global default locale (the
+ * one set via `setLocale()`). Same SSR caveat as `setLocale()` applies — prefer
+ * `getMessageForLocale()` when the locale must vary per request/parse call.
  * @param key - Message key (e.g. 'required', 'email', 'minLength')
- * @param args - Optional arguments passed to the message function (e.g. min/max values)
+ * @param params - Optional named params passed to the message function (e.g. { min: 3 })
  * @returns Formatted error message string
  */
-export function getMessage(key: string, ...args: any[]): string {
-    const localeMessages = messages[_locale];
+export function getMessage(key: string, params?: Record<string, unknown>): string {
+    const localeMessages = mutableMessages[_locale];
     const msg = localeMessages[key];
-    if (typeof msg === 'function') return msg(...args);
+    if (typeof msg === 'function') return (msg as (p?: Record<string, unknown>) => string)(params);
     if (typeof msg === 'string') return msg;
     // Fallback to English
     const enMsg = en[key];
-    if (typeof enMsg === 'function') return enMsg(...args);
+    if (typeof enMsg === 'function') return (enMsg as (p?: Record<string, unknown>) => string)(params);
     if (typeof enMsg === 'string') return enMsg;
     return key;
 }
@@ -46,20 +60,51 @@ export function getMessage(key: string, ...args: any[]): string {
  * without touching the global singleton. Safe for SSR/per-request usage.
  * @param key - Message key (e.g. 'required', 'email', 'minLength')
  * @param locale - The locale to use
- * @param args - Optional arguments passed to the message function
+ * @param params - Optional named params passed to the message function
  * @returns Formatted error message string
  */
-export function getMessageForLocale(key: string, locale: Locale, ...args: any[]): string {
-    const localeMessages = messages[locale] ?? messages['en'];
-    const msg = (localeMessages as Record<string, string | ((...a: any[]) => string)>)[key];
-    if (typeof msg === 'function') return msg(...args);
+export function getMessageForLocale(key: string, locale: Locale, params?: Record<string, unknown>): string {
+    const localeMessages = mutableMessages[locale] ?? mutableMessages['en'];
+    const msg = (localeMessages as Record<string, string | ((p?: Record<string, unknown>) => string)>)[key];
+    if (typeof msg === 'function') return msg(params);
     if (typeof msg === 'string') return msg;
     // Fallback to English
     const enMsg = en[key];
-    if (typeof enMsg === 'function') return enMsg(...args);
+    if (typeof enMsg === 'function') return (enMsg as (p?: Record<string, unknown>) => string)(params);
     if (typeof enMsg === 'string') return enMsg;
     return key;
 }
 
 /** Read-only array of all supported locale codes. */
 export const SUPPORTED_LOCALES: readonly Locale[] = ['en', 'es', 'pt', 'fr', 'de'] as const;
+
+// Keys that would set `mutableMessages`'s own prototype instead of adding an own property
+// (`mutableMessages['__proto__'] = ...` resolves to `Object.prototype`, not a new entry). Thrown
+// on here (unlike the silent-drop treatment for untrusted data keys elsewhere) because a locale
+// `code` is developer-supplied at call time, not untrusted end-user input — see post-ship audit
+// fix 6.
+const UNSAFE_LOCALE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function assertSafeLocaleCode(code: string): void {
+    if (UNSAFE_LOCALE_KEYS.has(code)) {
+        throw new Error(`[vali-valid] "${code}" is not a valid locale code.`);
+    }
+}
+
+/** Registers a brand-new locale, falling back to 'en' for any key not present in `overrides`. */
+export function addLocale(code: string, overrides: Partial<MessageTable>): void {
+    assertSafeLocaleCode(code);
+    mutableMessages[code] = { ...en, ...overrides } as MessageTable;
+}
+
+/** Partially overrides an existing (or new) locale's messages, keeping the rest intact. */
+export function extendLocale(code: Locale | string, overrides: Partial<MessageTable>): void {
+    assertSafeLocaleCode(code);
+    mutableMessages[code] = { ...(mutableMessages[code] ?? en), ...overrides } as MessageTable;
+}
+
+/** Resolves a region-qualified code (e.g. "es-MX") down to a known base language, or "en". */
+export function detectLocale(code: string): string {
+    const base = code.split(/[-_]/)[0].toLowerCase();
+    return mutableMessages[base] ? base : 'en';
+}

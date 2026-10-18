@@ -1,7 +1,7 @@
 {
   "name": "vali-valid",
-  "version": "3.1.0",
-  "description": "ValiValid — framework-agnostic TypeScript validation engine. 74 built-in validators, fluent RuleBuilder, i18n (en/es/pt/fr/de). Use with vali-valid-react, vali-valid-vue, or vali-valid-svelte.",
+  "version": "4.0.0",
+  "description": "ValiValid — framework-agnostic TypeScript schema validation engine. Zod-style schema-first API (object/array/union/record/map/set/tuple/...), ~60 built-in predicates, i18n (en/es/pt/fr/de). Use with vali-valid-react, vali-valid-vue, or vali-valid-svelte.",
   "main": "dist/cjs/index.js",
   "module": "dist/esm/index.mjs",
   "types": "dist/esm/index.d.mts",
@@ -14,24 +14,36 @@
         "default": "./dist/cjs/index.js"
       }
     },
-    "./core": {
-      "types": "./dist/esm/core.d.mts",
-      "import": "./dist/esm/core.mjs",
+    "./form": {
+      "types": "./dist/esm/form.d.mts",
+      "import": "./dist/esm/form.mjs",
       "require": {
-        "types": "./dist/cjs/core.d.ts",
-        "default": "./dist/cjs/core.js"
+        "types": "./dist/cjs/form.d.ts",
+        "default": "./dist/cjs/form.js"
+      }
+    },
+    "./compat": {
+      "types": "./dist/esm/compat.d.mts",
+      "import": "./dist/esm/compat.mjs",
+      "require": {
+        "types": "./dist/cjs/compat.d.ts",
+        "default": "./dist/cjs/compat.js"
       }
     }
   },
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "MIGRATION.md",
+    "CHANGELOG.md"
   ],
   "scripts": {
     "build": "tsup",
     "typecheck": "tsc --noEmit",
     "prepublishOnly": "npm run build",
-    "test": "vitest run"
+    "test": "vitest run",
+    "bench": "tsx bench/parse.bench.ts",
+    "size": "size-limit"
   },
   "keywords": [
     "typescript",
@@ -61,8 +73,15 @@
     "node": ">=14.0.0"
   },
   "devDependencies": {
+    "@size-limit/preset-small-lib": "^14.2.0",
+    "@vitest/coverage-v8": "^2.1.9",
+    "size-limit": "^14.2.0",
+    "tinybench": "^6.2.2",
     "tsup": "^8.0.0",
+    "tsx": "^4.23.15",
     "typescript": "^5.5.4",
-    "vitest": "^2.0.0"
+    "valibot": "^1.5.0",
+    "vitest": "^2.0.0",
+    "zod": "^4.6.7"
   }
 }
