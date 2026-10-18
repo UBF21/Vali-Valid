@@ -1,3 +1,11 @@
+/**
+ * @module
+ * `vali-valid/compat` — v3-compatible migration shim, NOT the primary API. Everything exported
+ * from this file (`RuleBuilder`, `rule()`, `ValiValid`) is deprecated transitional tooling that
+ * exists only so v3 users can upgrade their `package.json` dependency without rewriting all call
+ * sites at once. Removed entirely in v5. Migrate to the native v4 API (`vv.string()`/`vv.object()`
+ * + `.safeParse()`/`.safeParseAsync()`). See `MIGRATION.md` for the full upgrade guide.
+ */
 import { object, type Shape } from '../schemas/object';
 import { string } from '../schemas/string';
 
@@ -6,6 +14,11 @@ import { string } from '../schemas/string';
  * `required`/`email`/`minLength`/`maxLength`, backed by `StringSchema` under the hood. This
  * module is removed in v5; migrate call sites to the native v4 `string()`/`object()` builder API.
  * See `MIGRATION.md` for the full upgrade path.
+ *
+ * @deprecated This is the v3-compatible migration shim (`vali-valid/compat`), covering only
+ * `required`/`email`/`minLength`/`maxLength` — not the full v3 API. Migrate to the native v4
+ * chain API: `vv.string().required().email()` instead of `rule().required().email()`. This shim
+ * will be removed in v5. See `MIGRATION.md` for the full upgrade guide.
  */
 export class RuleBuilder {
   private inner = string();
@@ -15,7 +28,14 @@ export class RuleBuilder {
   maxLength(n: number, msg?: string) { this.inner = this.inner.maxLength(n, msg); return this; }
   build() { return this.inner; }
 }
-/** Creates a new `RuleBuilder` — v3-compat entry point, same scope limit as the class doc above. */
+/**
+ * Creates a new `RuleBuilder` — v3-compat entry point, same scope limit as the class doc above.
+ *
+ * @deprecated This is the v3-compatible migration shim (`vali-valid/compat`), covering only
+ * `required`/`email`/`minLength`/`maxLength` — not the full v3 API. Migrate to the native v4
+ * chain API: `vv.string().required().email()` instead of `rule().required().email()`. This shim
+ * will be removed in v5. See `MIGRATION.md` for the full upgrade guide.
+ */
 export function rule(): RuleBuilder { return new RuleBuilder(); }
 
 type V3Config<T> = { field: keyof T; validations: ReturnType<RuleBuilder['build']> };
@@ -24,6 +44,12 @@ type V3Config<T> = { field: keyof T; validations: ReturnType<RuleBuilder['build'
  * Minimal v3-shaped engine — a transitional shim covering `validateSync`/`validateFieldSync`
  * only, backed by `ObjectSchema`. NOT a full v3 reimplementation (no async validation, no
  * array-config legacy syntax beyond what `rule()` produces). Removed in v5 — see `MIGRATION.md`.
+ *
+ * @deprecated This is the v3-compatible migration shim (`vali-valid/compat`), covering only
+ * `validateSync`/`validateFieldSync` — not the full v3 API (no async validation, no array-config
+ * legacy syntax beyond what `rule()` produces). Migrate to the native v4 API: `vv.object({...})`
+ * + `.safeParse()`/`.safeParseAsync()` instead of `new ValiValid([...])`. This shim will be
+ * removed in v5. See `MIGRATION.md` for the full upgrade guide.
  */
 export class ValiValid<T extends Record<string, any>> {
   private schema;

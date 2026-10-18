@@ -20,6 +20,9 @@ The compat shim covers `new ValiValid(configs)`, `.validateSync()`, `.validateFi
 v3 validator or engine method** — it is a transitional aid, not a full reimplementation, and it will be
 removed in v5. For anything beyond this subset, migrate that field to the v4 native API below.
 
+All of `RuleBuilder`, `rule()`, and `ValiValid` are marked `@deprecated` in their TypeScript types, so
+your IDE (VS Code, etc.) will flag them with a strikethrough/deprecation warning wherever they're used.
+
 ## Native v4 API
 
 | v3 | v4 |
