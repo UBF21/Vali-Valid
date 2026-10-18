@@ -284,6 +284,14 @@ describe('getMessage — every remaining object-param function key, all locales'
         ['greaterThanOrEqual', { n: 11 }, '11'],
         ['lessThanOrEqual', { n: 12 }, '12'],
         ['arrayExactLength', { n: 6 }, '6'],
+        ['greaterThan', { n: 42 }, '42'],
+        ['literal', { expected: 'admin' }, 'admin'],
+        ['enum', { options: ['a', 'b'] }, 'a'],
+        ['nativeEnum', { options: ['a', 'b'] }, 'a'],
+        ['unrecognizedKeys', { keys: ['extra'] }, 'extra'],
+        ['invalid_discriminator', { key: 'type', options: ['a', 'b'] }, 'type'],
+        ['fileMaxSize', { bytes: 100 }, '100'],
+        ['fileMinSize', { bytes: 50 }, '50'],
     ];
 
     cases.forEach(([key, params, expected]) => {
@@ -308,57 +316,58 @@ describe('getMessage — every remaining object-param function key, all locales'
 });
 
 // ---------------------------------------------------------------------------
-// F. Positional-argument message functions (not routed through getMessage's
-//    single-params-object call convention) — invoked directly per locale.
+// F. Named-params message functions (routed through getMessage's single-
+//    params-object call convention, same as every other key) — invoked
+//    directly per locale.
 // ---------------------------------------------------------------------------
 
-describe('positional-arg message functions — direct invocation, all locales', () => {
+describe('named-params message functions — direct invocation, all locales', () => {
     const locales = { en, es, pt, fr, de };
 
     (Object.keys(locales) as Array<keyof typeof locales>).forEach((localeName) => {
-        const table = locales[localeName] as Record<string, (...args: any[]) => string>;
+        const table = locales[localeName] as Record<string, (params: any) => string>;
 
-        it(`fileDimensions(w, h) interpolates both dimensions — "${localeName}"`, () => {
-            const msg = table.fileDimensions(100, 200);
+        it(`fileDimensions({ width, height }) interpolates both dimensions — "${localeName}"`, () => {
+            const msg = table.fileDimensions({ width: 100, height: 200 });
             expect(msg).toContain('100');
             expect(msg).toContain('200');
         });
 
-        it(`imageAspectRatio(w, h) interpolates both dimensions — "${localeName}"`, () => {
-            const msg = table.imageAspectRatio(16, 9);
+        it(`imageAspectRatio({ width, height }) interpolates both dimensions — "${localeName}"`, () => {
+            const msg = table.imageAspectRatio({ width: 16, height: 9 });
             expect(msg).toContain('16');
             expect(msg).toContain('9');
         });
 
-        it(`imageMinDimensions(w, h) interpolates both when both are set — "${localeName}"`, () => {
-            const msg = table.imageMinDimensions(50, 60);
+        it(`imageMinDimensions({ width, height }) interpolates both when both are set — "${localeName}"`, () => {
+            const msg = table.imageMinDimensions({ width: 50, height: 60 });
             expect(msg).toContain('50');
             expect(msg).toContain('60');
         });
 
-        it(`imageMinDimensions(w) interpolates only width when height is omitted — "${localeName}"`, () => {
-            const msg = table.imageMinDimensions(50, undefined);
+        it(`imageMinDimensions({ width }) interpolates only width when height is omitted — "${localeName}"`, () => {
+            const msg = table.imageMinDimensions({ width: 50, height: undefined });
             expect(msg).toContain('50');
         });
 
-        it(`imageMaxDimensions(w, h) interpolates both when both are set — "${localeName}"`, () => {
-            const msg = table.imageMaxDimensions(70, 80);
+        it(`imageMaxDimensions({ width, height }) interpolates both when both are set — "${localeName}"`, () => {
+            const msg = table.imageMaxDimensions({ width: 70, height: 80 });
             expect(msg).toContain('70');
             expect(msg).toContain('80');
         });
 
-        it(`imageMaxDimensions(h) interpolates only height when width is omitted — "${localeName}"`, () => {
-            const msg = table.imageMaxDimensions(undefined, 80);
+        it(`imageMaxDimensions({ height }) interpolates only height when width is omitted — "${localeName}"`, () => {
+            const msg = table.imageMaxDimensions({ width: undefined, height: 80 });
             expect(msg).toContain('80');
         });
 
-        it(`dateAfterField(field) interpolates the field name — "${localeName}"`, () => {
-            const msg = table.dateAfterField('startDate');
+        it(`dateAfterField({ field }) interpolates the field name — "${localeName}"`, () => {
+            const msg = table.dateAfterField({ field: 'startDate' });
             expect(msg).toContain('startDate');
         });
 
-        it(`dateBeforeField(field) interpolates the field name — "${localeName}"`, () => {
-            const msg = table.dateBeforeField('endDate');
+        it(`dateBeforeField({ field }) interpolates the field name — "${localeName}"`, () => {
+            const msg = table.dateBeforeField({ field: 'endDate' });
             expect(msg).toContain('endDate');
         });
     });

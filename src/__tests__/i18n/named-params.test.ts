@@ -115,3 +115,35 @@ describe('i18n — structural/type-mismatch issues are localized too (regression
     if (!enumResult.success) expect(enumResult.error.issues[0].message).toBe('Se esperaba uno de: a, b.');
   });
 });
+
+describe('i18n — named-params migration for file/image/cross-field-date keys (previously deferred, now migrated)', () => {
+  it('dateAfterField uses named { field } param', () => {
+    expect(getMessageForLocale('dateAfterField', 'en', { field: 'startDate' })).toBe('Date must be after "startDate".');
+    expect(getMessageForLocale('dateAfterField', 'es', { field: 'startDate' })).toBe('La fecha debe ser posterior a "startDate".');
+  });
+
+  it('dateBeforeField uses named { field } param', () => {
+    expect(getMessageForLocale('dateBeforeField', 'en', { field: 'endDate' })).toBe('Date must be before "endDate".');
+    expect(getMessageForLocale('dateBeforeField', 'es', { field: 'endDate' })).toBe('La fecha debe ser anterior a "endDate".');
+  });
+
+  it('fileDimensions uses named { width, height } params', () => {
+    expect(getMessageForLocale('fileDimensions', 'en', { width: 800, height: 600 })).toBe('The file dimensions must be 800x600.');
+    expect(getMessageForLocale('fileDimensions', 'es', { width: 800, height: 600 })).toBe('Las dimensiones del archivo deben ser 800x600.');
+  });
+
+  it('imageAspectRatio uses named { width, height } params', () => {
+    expect(getMessageForLocale('imageAspectRatio', 'en', { width: 16, height: 9 })).toBe('The image aspect ratio must be 16:9.');
+    expect(getMessageForLocale('imageAspectRatio', 'es', { width: 16, height: 9 })).toBe('La relación de aspecto de la imagen debe ser 16:9.');
+  });
+
+  it('imageMinDimensions uses named { width, height } optional params', () => {
+    expect(getMessageForLocale('imageMinDimensions', 'en', { width: 100, height: 200 })).toBe('The image dimensions must be at least width >= 100px and height >= 200px.');
+    expect(getMessageForLocale('imageMinDimensions', 'es', { width: 100, height: 200 })).toBe('Las dimensiones de la imagen deben ser al menos ancho >= 100px y alto >= 200px.');
+  });
+
+  it('imageMaxDimensions uses named { width, height } optional params', () => {
+    expect(getMessageForLocale('imageMaxDimensions', 'en', { width: 100, height: 200 })).toBe('The image dimensions must be at most width <= 100px and height <= 200px.');
+    expect(getMessageForLocale('imageMaxDimensions', 'es', { width: 100, height: 200 })).toBe('Las dimensiones de la imagen no deben superar ancho <= 100px y alto <= 200px.');
+  });
+});
