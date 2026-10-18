@@ -120,4 +120,5 @@ export const en: Record<string, string | ((...args: any[]) => string)> = {
     // File
     fileMaxSize: ({ bytes }: { bytes: number }) => `File size must not exceed ${bytes} bytes.`,
     fileMinSize: ({ bytes }: { bytes: number }) => `File size must be at least ${bytes} bytes.`,
+    unknownImageFormat: 'Could not determine the image format or dimensions.',
 };

@@ -123,4 +123,5 @@ export const fr: Record<string, string | ((...args: any[]) => string)> = {
     // File
     fileMaxSize: ({ bytes }: { bytes: number }) => `La taille du fichier ne doit pas dépasser ${bytes} octets.`,
     fileMinSize: ({ bytes }: { bytes: number }) => `La taille du fichier doit être d'au moins ${bytes} octets.`,
+    unknownImageFormat: "Impossible de déterminer le format ou les dimensions de l'image.",
 };

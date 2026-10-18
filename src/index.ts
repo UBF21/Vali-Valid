@@ -22,6 +22,7 @@ export { intersection, IntersectionSchema } from './schemas/intersection';
 export { lazy, LazySchema } from './schemas/lazy';
 export { file, FileSchema } from './schemas/file';
 export type { FileLike } from './schemas/file';
+export { image, ImageSchema } from './schemas/image';
 export { preprocess, PreprocessSchema } from './modifiers/preprocess';
 export { coerce } from './coerce/index';
 export { registerValidator, registerValidatorAsync } from './registry/index';
@@ -47,6 +48,7 @@ import * as discUnionMod from './schemas/discriminated-union';
 import * as intersectionMod from './schemas/intersection';
 import * as lazyMod from './schemas/lazy';
 import * as fileMod from './schemas/file';
+import * as imageMod from './schemas/image';
 import * as preprocessMod from './modifiers/preprocess';
 import { coerce as coerceObj } from './coerce/index';
 import * as i18nMod from './i18n/index';
@@ -72,6 +74,7 @@ export const vv = {
   intersection: intersectionMod.intersection,
   lazy: lazyMod.lazy,
   file: fileMod.file,
+  image: imageMod.image,
   preprocess: preprocessMod.preprocess,
   coerce: coerceObj,
   setLocale: i18nMod.setLocale,
