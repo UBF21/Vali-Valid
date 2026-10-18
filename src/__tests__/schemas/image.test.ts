@@ -86,4 +86,24 @@ describe('ImageSchema', () => {
     const f = makeImageFile(buildPng(10, 10));
     expect(() => image().minDimensions(1, 1).safeParse(f)).toThrow();
   });
+
+  it('resolves to a validation failure (does not reject) when arrayBuffer() rejects', async () => {
+    const f = {
+      size: 100,
+      type: 'image/png',
+      arrayBuffer: () => Promise.reject(new Error('NotReadableError: file no longer accessible')),
+    };
+    await expect(image().minDimensions(100, 100).safeParseAsync(f)).resolves.toMatchObject({
+      success: false,
+    });
+  });
+
+  it('works through .optional() with a dimension check on the async path', async () => {
+    const undefinedResult = await image().minDimensions(100, 100).optional().safeParseAsync(undefined);
+    expect(undefinedResult.success).toBe(true);
+
+    const f = makeImageFile(buildPng(200, 100));
+    const definedResult = await image().minDimensions(100, 50).optional().safeParseAsync(f);
+    expect(definedResult.success).toBe(true);
+  });
 });

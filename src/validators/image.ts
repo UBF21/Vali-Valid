@@ -176,9 +176,17 @@ export function parseSvg(bytes: Uint8Array): ImageDimensions | null {
 }
 
 /** Tries each format parser in turn against the file's bytes, returning the first match or `null`
- * if none recognize the format. */
+ * if none recognize the format (also returned, rather than thrown, if `file.arrayBuffer()` itself
+ * rejects — e.g. a browser `NotReadableError` when the underlying file became inaccessible after
+ * being picked; callers treat `null` as "unknown format", which is the correct validation outcome
+ * here too). */
 export async function getImageDimensions(file: FileLike): Promise<ImageDimensions | null> {
-  const buf = await file.arrayBuffer();
+  let buf: ArrayBuffer;
+  try {
+    buf = await file.arrayBuffer();
+  } catch {
+    return null;
+  }
   const bytes = new Uint8Array(buf);
   return (
     parsePng(bytes) ?? parseGif(bytes) ?? parseBmp(bytes) ?? parseJpeg(bytes) ?? parseWebp(bytes) ?? parseSvg(bytes)

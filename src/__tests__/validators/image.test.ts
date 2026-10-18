@@ -236,4 +236,13 @@ describe('getImageDimensions', () => {
   it('returns null when the format cannot be determined', async () => {
     expect(await getImageDimensions(fileFrom(new Uint8Array([1, 2, 3, 4])))).toBeNull();
   });
+
+  it('returns null (does not reject) when file.arrayBuffer() rejects', async () => {
+    const file = {
+      size: 10,
+      type: 'image/png',
+      arrayBuffer: () => Promise.reject(new Error('NotReadableError')),
+    };
+    await expect(getImageDimensions(file)).resolves.toBeNull();
+  });
 });
