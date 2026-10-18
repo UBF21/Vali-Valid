@@ -130,17 +130,26 @@ Object schemas also support `.pick()`, `.omit()`, `.extend()`, `.merge()`, `.par
 ```ts
 import { vv } from 'vali-valid';
 
-const ProfileSchema = vv.object({
+// Sync file checks (.maxSize/.minSize/.mimeType) can live inside vv.object() alongside
+// regular fields and validate with plain .safeParse().
+const ProfileFieldsSchema = vv.object({
+  displayName: vv.string().minLength(2),
+  bio: vv.string().maxLength(280).optional(),
   resume: vv.file()
     .maxSize(5 * 1024 * 1024)
     .mimeType(['application/pdf']),
-  avatar: vv.image()
-    .minDimensions(200, 200)
-    .maxDimensions(2000, 2000)
-    .aspectRatio(1, 1),
 });
 
-const result = await ProfileSchema.safeParseAsync({ resume, avatar });
+// Dimension/aspect-ratio checks are async, so validate the image standalone (not nested
+// inside vv.object() — see note below) with .safeParseAsync().
+const AvatarSchema = vv.image()
+  .mimeType(['image/*'])
+  .minDimensions(200, 200)
+  .maxDimensions(2000, 2000)
+  .aspectRatio(1, 1);
+
+const fieldsResult = ProfileFieldsSchema.safeParse({ displayName, bio, resume });
+const avatarResult = await AvatarSchema.safeParseAsync(avatar);
 ```
 
 `vv.file()` validates a browser `File`/`Blob` instance — or any plain object shaped like one
@@ -158,10 +167,12 @@ dependency.** Supported formats: PNG, JPEG, GIF, WEBP, BMP, SVG.
 
 Because reading a file's bytes is inherently async on the web platform, the dimension/aspect-ratio
 checks (`.minDimensions()`, `.maxDimensions()`, `.dimensions()`, `.aspectRatio()`) only run under
-`.parseAsync()`/`.safeParseAsync()`. `.maxSize()`, `.minSize()`, and `.mimeType()` only read
-`size`/`type`, so they work with plain sync `.parse()`/`.safeParse()` too — mix sync and async
-checks on the same `vv.image()` schema freely, just call the schema with `*Async` once any
-dimension check is present.
+`.parseAsync()`/`.safeParseAsync()`, while `.maxSize()`, `.minSize()`, and `.mimeType()` only read
+`size`/`type` and work with plain sync `.parse()`/`.safeParse()` too — you can mix sync and async
+checks on the same `vv.image()` schema freely when it's validated standalone. **Nested async checks
+inside containers aren't supported yet**, though: `vv.object()`/`vv.array()` throw if any nested
+field has an async check, so a `vv.image()` with dimension checks must be validated on its own
+(as above), not as a property inside `vv.object()`.
 
 ### Cross-field date checks
 
