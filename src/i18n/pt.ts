@@ -39,20 +39,20 @@ export const pt: Record<string, string | ((...args: any[]) => string)> = {
     // File
     fileType: 'Tipo de arquivo não permitido.',
     fileSize: 'O arquivo excede o tamanho máximo permitido.',
-    fileDimensions: (w: number, h: number) => `As dimensões devem ser exatamente ${w}x${h} pixels.`,
-    imageAspectRatio: (w: number, h: number) => `A proporção da imagem deve ser ${w}:${h}.`,
-    imageMinDimensions: (w?: number, h?: number) => {
+    fileDimensions: ({ width, height }: { width: number; height: number }) => `As dimensões devem ser exatamente ${width}x${height} pixels.`,
+    imageAspectRatio: ({ width, height }: { width: number; height: number }) => `A proporção da imagem deve ser ${width}:${height}.`,
+    imageMinDimensions: ({ width, height }: { width?: number; height?: number }) => {
         const parts: string[] = [];
-        if (w !== undefined) parts.push(`largura >= ${w}px`);
-        if (h !== undefined) parts.push(`altura >= ${h}px`);
+        if (width !== undefined) parts.push(`largura >= ${width}px`);
+        if (height !== undefined) parts.push(`altura >= ${height}px`);
         return parts.length > 0
             ? `A imagem deve ter pelo menos ${parts.join(' e ')}.`
             : 'As dimensões da imagem são muito pequenas.';
     },
-    imageMaxDimensions: (w?: number, h?: number) => {
+    imageMaxDimensions: ({ width, height }: { width?: number; height?: number }) => {
         const parts: string[] = [];
-        if (w !== undefined) parts.push(`largura <= ${w}px`);
-        if (h !== undefined) parts.push(`altura <= ${h}px`);
+        if (width !== undefined) parts.push(`largura <= ${width}px`);
+        if (height !== undefined) parts.push(`altura <= ${height}px`);
         return parts.length > 0
             ? `A imagem não deve exceder ${parts.join(' e ')}.`
             : 'As dimensões da imagem são muito grandes.';
@@ -105,8 +105,8 @@ export const pt: Record<string, string | ((...args: any[]) => string)> = {
     port: 'O valor deve ser um número de porta válido (0–65535).',
     greaterThanOrEqual: ({ n }: { n: number }) => `O valor deve ser ≥ ${n}.`,
     lessThanOrEqual: ({ n }: { n: number }) => `O valor deve ser ≤ ${n}.`,
-    dateAfterField: (f: string) => `A data deve ser posterior a "${f}".`,
-    dateBeforeField: (f: string) => `A data deve ser anterior a "${f}".`,
+    dateAfterField: ({ field }: { field: string }) => `A data deve ser posterior a "${field}".`,
+    dateBeforeField: ({ field }: { field: string }) => `A data deve ser anterior a "${field}".`,
     arrayExactLength: ({ n }: { n: number }) => `O array deve ter exatamente ${n} elementos.`,
     // Regras sintéticas
     or: 'Pelo menos uma das condições deve ser atendida.',
@@ -120,4 +120,7 @@ export const pt: Record<string, string | ((...args: any[]) => string)> = {
     enum: ({ options }: { options: string[] }) => `Esperado um de: ${options.join(', ')}.`,
     nativeEnum: ({ options }: { options?: Array<string | number> } = {}) => (options && options.length ? `Esperado um de: ${options.join(', ')}.` : 'Esperado um valor de enumeração válido.'),
     unrecognizedKeys: ({ keys }: { keys: string[] }) => `Chave(s) não reconhecida(s): ${keys.join(', ')}.`,
+    // File
+    fileMaxSize: ({ bytes }: { bytes: number }) => `O tamanho do arquivo não deve exceder ${bytes} bytes.`,
+    fileMinSize: ({ bytes }: { bytes: number }) => `O tamanho do arquivo deve ser de pelo menos ${bytes} bytes.`,
 };
