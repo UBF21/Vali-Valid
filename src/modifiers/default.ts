@@ -2,6 +2,9 @@ import type { ParseContext } from '../core/context';
 import type { ParseResult } from '../core/types';
 import type { Schema as SchemaBase } from '../core/schema';
 
+/** Factory producing the `DefaultSchema` class — see `Schema.default()`'s doc for the full
+ * default-vs-catch semantics. The resulting class substitutes `undefined` input with the resolved
+ * default BEFORE calling `inner._parse()`, so the default is validated like any other input. */
 export function createDefaultSchema(SchemaClass: typeof SchemaBase) {
   return class DefaultSchema<S extends SchemaBase<any, any>> extends (SchemaClass as any) {
     constructor(public inner: S, public defaultValue: S['_output'] | (() => S['_output'])) {

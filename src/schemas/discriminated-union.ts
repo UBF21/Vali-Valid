@@ -7,6 +7,11 @@ import type { ParseResult } from '../core/types';
 
 type VariantMap = Record<string, ObjectSchema<any>>;
 
+/** Schema for a "tagged union" of object variants: reads `input[discriminatorKey]`, looks up the
+ * matching entry in `variants` by that tag, and validates against only that one variant's schema
+ * — unlike a plain `union()`, it never tries every member, so it's both faster and gives a precise
+ * `invalid_discriminator` error (not a generic `union` error) when the tag itself doesn't match
+ * any known variant. Construct via `discriminatedUnion()`, not directly. */
 export class DiscriminatedUnionSchema<D extends string, V extends VariantMap> extends Schema<any> {
   constructor(private discriminatorKey: D, private variants: V) {
     super();

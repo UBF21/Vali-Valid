@@ -5,6 +5,9 @@ import type { ParseContext } from '../core/context';
 import type { ParseResult } from '../core/types';
 import * as v from '../validators/string';
 
+/** Schema for validating `string` values. Mutators (`.trim()`, `.toLowerCase()`, `.toUpperCase()`)
+ * run first and feed their result into every check, so e.g. `.trim().minLength(3)` measures the
+ * trimmed string. */
 export class StringSchema extends Schema<string> {
   // public (not private) — same TS4094 constraint as Schema._checks (see schema.ts): now that
   // CoerceStringSchema extends StringSchema, rollup-plugin-dts inlines this class as an
@@ -38,8 +41,11 @@ export class StringSchema extends Schema<string> {
 
   // ─── built-in checks — table of (method, code, predicate, params) ─────
   required(msg?: string) { return this._check('required', v.validateRequired, msg); }
+  /** Fails if `value.length < min` (inclusive lower bound — `length === min` passes). */
   minLength(min: number, msg?: string) { return this._check('minLength', (val) => v.validateMinLength(val, min), msg, { min }); }
+  /** Fails if `value.length > max` (inclusive upper bound — `length === max` passes). */
   maxLength(max: number, msg?: string) { return this._check('maxLength', (val) => v.validateMaxLength(val, max), msg, { max }); }
+  /** Fails unless `value.length === n` exactly. */
   exactLength(n: number, msg?: string) { return this._check('exactLength', (val) => v.validateExactLength(val, n), msg, { n }); }
   email(msg?: string) { return this._check('email', v.validateEmail, msg); }
   url(msg?: string) { return this._check('url', v.validateUrl, msg); }

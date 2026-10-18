@@ -2,6 +2,10 @@ import type { ParseContext } from '../core/context';
 import type { ParseResult } from '../core/types';
 import type { Schema as SchemaBase } from '../core/schema';
 
+/** Factory producing the `OptionalSchema` class (parameterized the same way as the other
+ * modifier factories — see `schema.ts`'s module-scope `OptionalSchemaClass`). The resulting class
+ * short-circuits `undefined` input straight through (never reaching `inner`'s checks), and
+ * otherwise delegates to `inner`. */
 export function createOptionalSchema(SchemaClass: typeof SchemaBase) {
   return class OptionalSchema<S extends SchemaBase<any, any>> extends (SchemaClass as any) {
     constructor(public inner: S) {

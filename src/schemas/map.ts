@@ -5,6 +5,8 @@ import { withPathSegment } from '../core/context';
 import type { ParseContext } from '../core/context';
 import type { ParseResult } from '../core/types';
 
+/** Schema for a native `Map`, validating every key against `keySchema` and every value against
+ * `valueSchema`. Rejects any input that isn't a `Map` instance. */
 export class MapSchema<K extends AnySchema, V extends AnySchema> extends Schema<Map<K['_output'], V['_output']>> {
   constructor(private keySchema: K, private valueSchema: V) {
     super();

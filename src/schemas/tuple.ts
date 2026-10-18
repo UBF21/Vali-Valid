@@ -7,6 +7,9 @@ import type { ParseResult } from '../core/types';
 
 type InferTuple<Items extends readonly AnySchema[]> = { [K in keyof Items]: Items[K] extends AnySchema ? Items[K]['_output'] : never };
 
+/** Schema for a fixed-length array where each position has its own schema (`items`). Input must
+ * have exactly `items.length` elements, unless a `rest` schema is given — in which case any
+ * extra trailing elements are validated against `rest` instead of causing a length mismatch. */
 export class TupleSchema<Items extends readonly AnySchema[]> extends Schema<InferTuple<Items>> {
   constructor(private items: Items, private rest?: AnySchema) {
     super();

@@ -2,6 +2,9 @@ import type { ParseContext } from '../core/context';
 import type { ParseResult } from '../core/types';
 import type { Schema as SchemaBase } from '../core/schema';
 
+/** Factory producing the `PipeSchema` class. The resulting class parses with `source` first, and
+ * only on success feeds the resulting value into `target._parse()` — so `target` validates
+ * `source`'s OUTPUT type, not the original raw input. */
 export function createPipeSchema(SchemaClass: typeof SchemaBase) {
   return class PipeSchema<S extends SchemaBase<any, any>, T extends SchemaBase<any, any>> extends (SchemaClass as any) {
     constructor(public source: S, public target: T) {

@@ -10,6 +10,9 @@ import type { ParseResult } from '../core/types';
 // "unknown-ish" key would be under 'strip' semantics (see ObjectSchema).
 const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
+/** Schema for a plain object with dynamic keys: every key is validated against `keySchema` and
+ * every value against `valueSchema`. Unlike `ObjectSchema`, there is no fixed shape — any number
+ * of keys is allowed. `__proto__`/`constructor`/`prototype` keys are always dropped for safety. */
 export class RecordSchema<K extends Schema<string, any>, V extends AnySchema> extends Schema<Record<string, V['_output']>> {
   constructor(private keySchema: K, private valueSchema: V) {
     super();

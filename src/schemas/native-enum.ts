@@ -3,6 +3,9 @@ import { INVALID } from '../core/types';
 import type { ParseContext } from '../core/context';
 import type { ParseResult } from '../core/types';
 
+/** Schema valid for input matching one of the VALUES of a TypeScript native `enum` object
+ * (string or numeric enum), e.g. `nativeEnum(Color)`. For a plain list of string literals, use
+ * `enumSchema()` instead. */
 export class NativeEnumSchema<T extends Record<string, string | number>> extends Schema<T[keyof T]> {
   private valuesSet: Set<string | number>;
   constructor(enumObj: T) {

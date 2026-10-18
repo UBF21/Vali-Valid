@@ -3,8 +3,15 @@ import type { ParseContext } from '../core/context';
 import type { ParseResult } from '../core/types';
 import type { Schema as SchemaBase } from '../core/schema';
 
+/** Callback passed to `.transform()`: receives the inner schema's successfully-parsed value (and
+ * the current `ParseContext`, for reporting issues via `ctx.addIssue` if needed) and returns the
+ * new output value — or the `ABORT` sentinel to signal failure without a value. May return a
+ * `Promise` even if the schema is otherwise sync; see `TransformSchema._applyTransform` for the
+ * per-call (not per-instance) handling of that case. */
 export type TransformFn<I, O> = (value: I, ctx: ParseContext) => O | typeof ABORT | Promise<O | typeof ABORT>;
 
+/** Factory producing the `TransformSchema` class. The resulting class runs `inner`'s parse first;
+ * only on success does it call `fn` to produce the new, possibly differently-typed output. */
 export function createTransformSchema(SchemaClass: typeof SchemaBase) {
   return class TransformSchema<S extends SchemaBase<any, any>, O> extends (SchemaClass as any) {
     constructor(public inner: S, public fn: TransformFn<S['_output'], O>) {

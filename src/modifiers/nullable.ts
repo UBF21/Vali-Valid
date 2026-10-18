@@ -2,6 +2,8 @@ import type { ParseContext } from '../core/context';
 import type { ParseResult } from '../core/types';
 import type { Schema as SchemaBase } from '../core/schema';
 
+/** Factory producing the `NullableSchema` class. The resulting class short-circuits `null` input
+ * straight through (never reaching `inner`'s checks), and otherwise delegates to `inner`. */
 export function createNullableSchema(SchemaClass: typeof SchemaBase) {
   return class NullableSchema<S extends SchemaBase<any, any>> extends (SchemaClass as any) {
     constructor(public inner: S) {

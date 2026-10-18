@@ -6,6 +6,10 @@ import type { ParseResult } from '../core/types';
 import { describeReceivedType } from '../core/types';
 import * as v from '../validators/array';
 
+/** Factory producing the `ArraySchema` class, parameterized over the (possibly rolled-up) base
+ * `Schema` class — see `schema.ts`'s module-scope `ArraySchemaClass` for why. The resulting class
+ * validates `Array.isArray(input)` and every element against `item`, the array's declared
+ * element schema. */
 export function createArraySchema(SchemaClass: typeof SchemaBase) {
   return class ArraySchema<T extends AnySchema> extends (SchemaClass as any) {
     constructor(public item: T) {
@@ -33,10 +37,17 @@ export function createArraySchema(SchemaClass: typeof SchemaBase) {
       return (this as any).runOwnChecks(output, ctx);
     }
 
+    /** Fails if `array.length < n` (inclusive lower bound — `length === n` passes). */
     arrayMinLength(n: number, msg?: string) { return (this as any)._check('arrayMinLength', (val: unknown) => v.validateArrayMinLength(val, n), msg, { n }); }
+    /** Fails if `array.length > n` (inclusive upper bound — `length === n` passes). */
     arrayMaxLength(n: number, msg?: string) { return (this as any)._check('arrayMaxLength', (val: unknown) => v.validateArrayMaxLength(val, n), msg, { n }); }
+    /** Fails unless `array.length === n` exactly. */
     arrayExactLength(n: number, msg?: string) { return (this as any)._check('arrayExactLength', (val: unknown) => v.validateArrayExactLength(val, n), msg, { n }); }
+    /** Fails if any two elements produce the same `JSON.stringify(...)` key (not a true deep-equal —
+     * inherits a pre-existing v3 quirk around `NaN`/`null` handling, see `validators/array.ts`). */
     arrayUnique(msg?: string) { return (this as any)._check('arrayUnique', v.validateArrayUnique, msg); }
+    /** Fails unless `array.includes(needle)` (SameValueZero equality — reference equality for
+     * objects/arrays, not deep-equal). */
     arrayContains(needle: unknown, msg?: string) { return (this as any)._check('arrayContains', (val: unknown) => v.validateArrayContains(val, needle), msg, { needle }); }
 
     /**

@@ -4,6 +4,10 @@ import type { ParseContext } from '../core/context';
 import type { ParseResult } from '../core/types';
 import type { Schema as SchemaBase } from '../core/schema';
 
+/** Factory producing the `CatchSchema` class — see `Schema.catch()`'s doc for the full
+ * fallback-vs-default semantics. The resulting class parses with `inner` in an isolated sub-context
+ * so inner failures never leak into the parent's issue list; only the fallback (or a real success)
+ * does. */
 export function createCatchSchema(SchemaClass: typeof SchemaBase) {
   return class CatchSchema<S extends SchemaBase<any, any>> extends (SchemaClass as any) {
     constructor(public inner: S, public fallback: S['_output'] | (() => S['_output'])) {

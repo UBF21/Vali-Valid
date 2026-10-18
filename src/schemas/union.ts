@@ -36,6 +36,10 @@ function runUnion(members: readonly AnySchema[], input: unknown, ctx: ParseConte
   return INVALID;
 }
 
+/** Factory producing the `UnionSchema` class (see `schema.ts`'s module-scope `UnionSchemaClass`
+ * for why it's parameterized). The resulting class tries each of `members` in order and succeeds
+ * on the first match; if none match, reports a single `union` issue whose `unionErrors` holds the
+ * per-member issue list (for diagnostics — no member's issues are reported individually). */
 export function createUnionSchema(SchemaClass: typeof SchemaBase) {
   return class UnionSchema<Members extends readonly AnySchema[]> extends (SchemaClass as any) {
     constructor(public members: Members) {

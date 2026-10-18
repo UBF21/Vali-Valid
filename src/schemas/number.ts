@@ -5,6 +5,8 @@ import type { ParseContext } from '../core/context';
 import type { ParseResult } from '../core/types';
 import * as v from '../validators/number';
 
+/** Schema for validating `number` values. `NaN` is always rejected at the type-check stage
+ * (before any chained checks run) — it never reaches `.int()`/`.positive()`/etc. */
 export class NumberSchema extends Schema<number> {
   // See src/schemas/string.ts's `_parse()` for why the declared return type stays sync-only
   // (`ParseResult<number>`) while the async branch casts its Promise through `unknown` — same
@@ -21,16 +23,25 @@ export class NumberSchema extends Schema<number> {
   }
 
   int(msg?: string) { return this._check('integer', v.validateInteger, msg); }
+  /** Fails unless `value > 0` — zero is NOT positive. */
   positive(msg?: string) { return this._check('numberPositive', v.validateNumberPositive, msg); }
+  /** Fails unless `value < 0` — zero is NOT negative. */
   negative(msg?: string) { return this._check('numberNegative', v.validateNumberNegative, msg); }
   multipleOf(n: number, msg?: string) { return this._check('multipleOf', (val) => v.validateMultipleOf(val, n), msg, { n }); }
+  /** Fails unless `min <= value <= max` — both bounds inclusive. */
   numberRange(min: number, max: number, msg?: string) { return this._check('numberRange', (val) => v.validateNumberRange(val, min, max), msg, { min, max }); }
+  /** Fails unless `value > n` (strictly greater — exclusive bound; `value === n` fails). */
   greaterThan(n: number, msg?: string) { return this._check('greaterThan', (val) => v.validateGreaterThan(val, n), msg, { n }); }
+  /** Fails unless `value < n` (strictly less — exclusive bound; `value === n` fails). */
   lessThan(n: number, msg?: string) { return this._check('lessThan', (val) => v.validateLessThan(val, n), msg, { n }); }
+  /** Fails unless `value >= n` (inclusive bound; `value === n` passes). */
   greaterThanOrEqual(n: number, msg?: string) { return this._check('greaterThanOrEqual', (val) => v.validateGreaterThanOrEqual(val, n), msg, { n }); }
+  /** Fails unless `value <= n` (inclusive bound; `value === n` passes). */
   lessThanOrEqual(n: number, msg?: string) { return this._check('lessThanOrEqual', (val) => v.validateLessThanOrEqual(val, n), msg, { n }); }
+  /** Fails if `value` has more than `n` digits after the decimal point. */
   precision(n: number, msg?: string) { return this._check('precision', (val) => v.validatePrecision(val, n), msg, { n }); }
   finite(msg?: string) { return this._check('finite', v.validateFinite, msg); }
+  /** Fails unless `value` is an integer in `0-65535` (inclusive) — a valid TCP/UDP port. */
   port(msg?: string) { return this._check('port', v.validatePort, msg); }
 
   /**

@@ -2,6 +2,9 @@ import type { ParseContext } from '../core/context';
 import type { ParseResult } from '../core/types';
 import type { Schema as SchemaBase } from '../core/schema';
 
+/** Factory producing the `NullishSchema` class. The resulting class short-circuits both `null`
+ * and `undefined` input straight through, and otherwise delegates to `inner` — equivalent to
+ * combining `.optional()` and `.nullable()`. */
 export function createNullishSchema(SchemaClass: typeof SchemaBase) {
   return class NullishSchema<S extends SchemaBase<any, any>> extends (SchemaClass as any) {
     constructor(public inner: S) {

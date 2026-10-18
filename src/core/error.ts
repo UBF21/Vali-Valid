@@ -1,5 +1,8 @@
 import type { Issue } from './types';
 
+/** Thrown by `parse()`/`parseAsync()` (and carried as `.error` by `safeParse()`/`safeParseAsync()`)
+ * when input fails validation. Carries every collected `Issue`, plus two helpers (`flatten()`/
+ * `format()`) to reshape them for display in forms/UIs. */
 export class ValiValidError extends Error {
   issues: Issue[];
   input?: unknown;

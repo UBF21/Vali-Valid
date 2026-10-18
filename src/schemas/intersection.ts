@@ -3,6 +3,9 @@ import { INVALID } from '../core/types';
 import type { ParseContext } from '../core/context';
 import type { ParseResult } from '../core/types';
 
+/** Merges two parsed member values for `IntersectionSchema`'s output. If both are plain objects,
+ * shallow-merges them (`b`'s keys win on collision). Otherwise (primitives, arrays, etc.) `b` wins
+ * outright — the merge is NOT a deep structural combination, just "objects merge, else take `b`". */
 function mergeValues(a: unknown, b: unknown): unknown {
   if (typeof a === 'object' && a !== null && typeof b === 'object' && b !== null) {
     return { ...a, ...b };
@@ -10,6 +13,9 @@ function mergeValues(a: unknown, b: unknown): unknown {
   return b;
 }
 
+/** Factory producing the `IntersectionSchema` class (parameterized for the same reason as
+ * `createUnionSchema`). The resulting class requires `input` to satisfy BOTH `a` and `b`,
+ * merging their parsed values via `mergeValues()`. */
 export function createIntersectionSchema(SchemaClass: typeof SchemaBase) {
   return class IntersectionSchema<A extends AnySchema, B extends AnySchema> extends (SchemaClass as any) {
     constructor(public a: A, public b: B) {

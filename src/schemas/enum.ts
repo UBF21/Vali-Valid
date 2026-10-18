@@ -3,6 +3,9 @@ import { INVALID } from '../core/types';
 import type { ParseContext } from '../core/context';
 import type { ParseResult } from '../core/types';
 
+/** Schema valid for input matching one of a fixed list of string literals, e.g.
+ * `enumSchema(['a', 'b', 'c'] as const)`. For a TypeScript native `enum` object, use
+ * `nativeEnum()` instead. */
 export class EnumSchema<T extends readonly string[]> extends Schema<T[number]> {
   constructor(private values: T) { super(); }
   _parse(input: unknown, ctx: ParseContext): ParseResult<T[number]> {

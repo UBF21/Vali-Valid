@@ -1,3 +1,6 @@
+/** A single validation failure. `code` identifies the rule that failed (e.g. `'too_small'`,
+ * `'invalid_type'`), `message` is the resolved, locale-aware display string, and `unionErrors` is
+ * populated only for `invalid_union` issues — one issue list per union member that was tried. */
 export interface Issue {
   path: (string | number)[];
   code: string;
@@ -24,7 +27,9 @@ export type SafeParseResult<T> =
   | { success: false; error: import('./error').ValiValidError };
 
 export interface ParseOptions {
+  /** `'all'` (default) collects every failing check; `'firstError'` stops at the first one per schema. */
   criteriaMode?: 'all' | 'firstError';
+  /** Overrides the global i18n locale for this parse call only. */
   locale?: string;
 }
 

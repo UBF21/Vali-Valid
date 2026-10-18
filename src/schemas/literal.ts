@@ -3,6 +3,7 @@ import { INVALID } from '../core/types';
 import type { ParseContext } from '../core/context';
 import type { ParseResult } from '../core/types';
 
+/** Schema valid only for a single exact literal value (`===` comparison), e.g. `literal('foo')`. */
 export class LiteralSchema<T extends string | number | boolean> extends Schema<T> {
   constructor(public readonly literalValue: T) { super(); }
   _parse(input: unknown, ctx: ParseContext): ParseResult<T> {

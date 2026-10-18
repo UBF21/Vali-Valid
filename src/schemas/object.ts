@@ -27,6 +27,12 @@ type UnknownKeyMode = 'strip' | 'strict' | 'passthrough';
 // lookups (e.g. discriminated-union.ts) reuse the same set instead of redefining it.
 export const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
+/**
+ * Schema for validating a plain object against a fixed `shape` of per-field schemas. By default
+ * ('strip' mode) keys not present in `shape` are silently dropped from the output — use
+ * `.strict()` to reject them instead, `.passthrough()` to keep them as-is, or `.catchall()` to
+ * validate them against a schema.
+ */
 export class ObjectSchema<S extends Shape> extends Schema<InferShapeOutput<S>> {
   private _unknownKeys: UnknownKeyMode = 'strip';
   private _catchallSchema: Schema<unknown, any> | undefined;
@@ -106,8 +112,12 @@ export class ObjectSchema<S extends Shape> extends Schema<InferShapeOutput<S>> {
     return this.runOwnChecks(output as InferShapeOutput<S>, ctx) as ParseResult<InferShapeOutput<S>>;
   }
 
+  /** Rejects the input (adds an `unrecognizedKeys` issue) if it has any key not in `shape`. */
   strict(): this { this._unknownKeys = 'strict'; return this; }
+  /** Keeps unknown keys in the output as-is, unvalidated (except `__proto__`/`constructor`/
+   * `prototype`, which are always dropped for safety). */
   passthrough(): this { this._unknownKeys = 'passthrough'; return this; }
+  /** Validates every unknown key's value against `schema` instead of stripping/passing it through. */
   catchall(schema: Schema<unknown, any>): this {
     this._catchallSchema = schema;
     this._hasAsyncFlag = this._hasAsyncFlag || schema._hasAsync;
@@ -130,32 +140,44 @@ export class ObjectSchema<S extends Shape> extends Schema<InferShapeOutput<S>> {
     return next;
   }
 
+  /** Returns a new `ObjectSchema` keeping only `keys` from `shape` (narrows the type; other
+   * fields are entirely absent from both the schema and the output, not just unvalidated). */
   pick<K extends keyof S>(keys: K[]): ObjectSchema<Pick<S, K>> {
     const newShape = {} as Pick<S, K>;
     for (const k of keys) newShape[k] = this.shape[k];
     return this.cloneStateOnto(new ObjectSchema(newShape));
   }
 
+  /** Returns a new `ObjectSchema` with `keys` removed from `shape` — the inverse of `.pick()`. */
   omit<K extends keyof S>(keys: K[]): ObjectSchema<Omit<S, K>> {
     const newShape = { ...this.shape } as Shape;
     for (const k of keys) delete newShape[k as string];
     return this.cloneStateOnto(new ObjectSchema(newShape as Omit<S, K>));
   }
 
+  /** Returns a new `ObjectSchema` whose shape is `this.shape` plus `extension`'s fields;
+   * on key collision, `extension`'s field schema wins. */
   extend<E extends Shape>(extension: E): ObjectSchema<S & E> {
     return this.cloneStateOnto(new ObjectSchema({ ...this.shape, ...extension } as S & E));
   }
 
+  /** Returns a new `ObjectSchema` whose shape is the union of `this.shape` and `other`'s shape;
+   * on key collision, `other`'s field schema wins. */
   merge<O extends Shape>(other: ObjectSchema<O>): ObjectSchema<S & O> {
     return this.cloneStateOnto(new ObjectSchema({ ...this.shape, ...other.shape } as S & O));
   }
 
+  /** Returns a new `ObjectSchema` with every top-level field wrapped in `.optional()`. Does NOT
+   * recurse into nested object fields — use `.deepPartial()` for that. */
   partial(): ObjectSchema<{ [K in keyof S]: ReturnType<S[K]['optional']> }> {
     const newShape = {} as Shape;
     for (const k of Object.keys(this.shape)) newShape[k] = this.shape[k].optional();
     return this.cloneStateOnto(new ObjectSchema(newShape)) as any;
   }
 
+  /** Like `.partial()`, but recursive: any field that is itself an `ObjectSchema` is deep-partialed
+   * before being made optional, so nested object fields become optional at every level too. Fields
+   * that are arrays/unions/etc. of objects are NOT recursed into — only direct `ObjectSchema` fields. */
   deepPartial(): ObjectSchema<any> {
     const newShape = {} as Shape;
     for (const k of Object.keys(this.shape)) {
