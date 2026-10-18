@@ -69,8 +69,8 @@ const schema = object({ id: number(), email: string().email() });
 
 Every schema factory (`string`, `number`, `boolean`, `date`, `bigint`, `literal`, `enumSchema`,
 `nativeEnum`, `object`, `array`, `tuple`, `record`, `setSchema`, `mapSchema`, `union`,
-`discriminatedUnion`, `intersection`, `lazy`, `preprocess`, `coerce`) is also available on the
-`vv` namespace under its natural name (`vv.enum`, `vv.set`, `vv.map`, ...).
+`discriminatedUnion`, `intersection`, `lazy`, `preprocess`, `coerce`, `file`, `image`) is also
+available on the `vv` namespace under its natural name (`vv.enum`, `vv.set`, `vv.map`, ...).
 
 ---
 
@@ -122,6 +122,58 @@ Other composition primitives: `vv.union([a, b])` / `a.or(b)`, `vv.intersection(a
 
 Object schemas also support `.pick()`, `.omit()`, `.extend()`, `.merge()`, `.partial()`,
 `.deepPartial()`, `.strict()` / `.passthrough()` / `.catchall(schema)` for unknown-key handling.
+
+---
+
+## File & Image Validation
+
+```ts
+import { vv } from 'vali-valid';
+
+const ProfileSchema = vv.object({
+  resume: vv.file()
+    .maxSize(5 * 1024 * 1024)
+    .mimeType(['application/pdf']),
+  avatar: vv.image()
+    .minDimensions(200, 200)
+    .maxDimensions(2000, 2000)
+    .aspectRatio(1, 1),
+});
+
+const result = await ProfileSchema.safeParseAsync({ resume, avatar });
+```
+
+`vv.file()` validates a browser `File`/`Blob` instance — or any plain object shaped like one
+(`{ size, type, arrayBuffer() }`, handy in Node/tests where there's no global `File`) — by size and
+MIME type: `.maxSize(bytes)`, `.minSize(bytes)`, `.mimeType(allowed)` (entries ending in `/*` match
+by prefix).
+
+`vv.image()` extends `vv.file()` with pixel-dimension checks — `.minDimensions(w, h)`,
+`.maxDimensions(w, h)`, `.dimensions(w, h)`, `.aspectRatio(w, h, tolerance?)` — and this is where
+vali-valid does something Zod and Valibot don't offer out of the box: dimensions are read by
+parsing a handful of header bytes of the file directly (PNG IHDR chunk, GIF logical screen
+descriptor, JPEG SOF marker, WEBP VP8/VP8L/VP8X chunk, BMP DIB header, SVG `width`/`height` or
+`viewBox` attributes) — **no decoding the whole image, no canvas/image-bitmap API, no runtime
+dependency.** Supported formats: PNG, JPEG, GIF, WEBP, BMP, SVG.
+
+Because reading a file's bytes is inherently async on the web platform, the dimension/aspect-ratio
+checks (`.minDimensions()`, `.maxDimensions()`, `.dimensions()`, `.aspectRatio()`) only run under
+`.parseAsync()`/`.safeParseAsync()`. `.maxSize()`, `.minSize()`, and `.mimeType()` only read
+`size`/`type`, so they work with plain sync `.parse()`/`.safeParse()` too — mix sync and async
+checks on the same `vv.image()` schema freely, just call the schema with `*Async` once any
+dimension check is present.
+
+### Cross-field date checks
+
+`ObjectSchema.dateAfterField()` / `.dateBeforeField()` compare two `Date` fields on the same
+object without writing a custom `.superRefine()`:
+
+```ts
+const BookingSchema = vv.object({
+  eventStart: vv.date(),
+  eventEnd: vv.date(),
+}).dateAfterField('eventEnd', 'eventStart'); // eventEnd must be after eventStart
+```
 
 ---
 
@@ -222,7 +274,8 @@ Highlights by category:
 - **Number**: `numberRange`, `numberPositive`, `numberNegative`, `integer`, `multipleOf`, `greaterThan`/`lessThan`/`greaterThanOrEqual`/`lessThanOrEqual`, `precision`, `finite`, `port`
 - **Date**: `minDate`, `maxDate`, `futureDate`, `pastDate`, `dateAfter`/`dateBefore`
 - **Array**: `arrayMinLength`, `arrayMaxLength`, `arrayExactLength`, `arrayUnique`, `arrayContains`
-- **Cross-field**: `.when()` for conditional schemas; `registerValidator`/`registerValidatorAsync` for custom plugins
+- **File/Image**: `maxSize`, `minSize`, `mimeType`, `minDimensions`, `maxDimensions`, `dimensions`, `aspectRatio` — see [File & Image Validation](#file--image-validation)
+- **Cross-field**: `.when()` for conditional schemas; `.dateAfterField()`/`.dateBeforeField()` for date comparisons between two fields; `registerValidator`/`registerValidatorAsync` for custom plugins
 
 Full predicate list: `src/validators/*.ts`.
 

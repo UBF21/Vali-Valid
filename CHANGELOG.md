@@ -15,6 +15,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 - i18n rewrite: named-parameter message templates (en/es/pt/fr/de), `addLocale()`, `extendLocale()`, `detectLocale()`, and SSR-safe locale override at parse time
 - New subpaths: `vali-valid/form` (`FormController`, framework-agnostic form state/validation binding) and `vali-valid/compat` (drop-in shim for v3 consumers migrating incrementally)
 - Quality infrastructure for this release: a coverage gate (≥90% via `vitest --coverage`), a bundle-size gate (`size-limit`) per entry point, and a throughput benchmark vs. Zod/Valibot (`npm run bench`)
+- `vv.file()`/`vv.image()` schemas for validating uploaded files — `.maxSize()`, `.minSize()`, `.mimeType()` (sync) plus, on `vv.image()`, `.minDimensions()`, `.maxDimensions()`, `.dimensions()`, `.aspectRatio()` (async) — with **zero runtime dependencies**, via binary header parsers for 6 image formats: PNG, JPEG, GIF, WEBP (VP8/VP8L/VP8X), BMP, SVG
+- `ObjectSchema.dateAfterField()` / `.dateBeforeField()` for cross-field date comparisons (e.g. `eventEnd` after `eventStart`) without a custom `.superRefine()`
+- Zod-familiar aliases: `.min()`/`.max()`/`.length()` on `string()`, `.min()`/`.max()` on `number()`, `.min()`/`.max()`/`.length()` on `array()` — thin delegations to the canonical `minLength`/`maxLength`/`exactLength`/`greaterThanOrEqual`/`lessThanOrEqual` methods, no behavior difference
+
+### Fixed
+- `postalCode()` no longer silently passes for country codes absent from its pattern map — unmapped codes now fail validation instead of defaulting to valid
 
 ### Changed
 - Complete schema-first rewrite of the validation engine (see `MIGRATION.md` for the full upgrade path)
