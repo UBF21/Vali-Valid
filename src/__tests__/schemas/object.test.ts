@@ -2,6 +2,9 @@ import { describe, it, expect } from 'vitest';
 import { object } from '../../schemas/object';
 import { string } from '../../schemas/string';
 import { number } from '../../schemas/number';
+import { date } from '../../schemas/date';
+import { coerce } from '../../coerce/index';
+import { setLocale } from '../../i18n/index';
 import { registerValidatorAsync } from '../../registry/index';
 
 describe('ObjectSchema', () => {
@@ -118,5 +121,85 @@ describe('ObjectSchema', () => {
         expect.arrayContaining(['unrecognizedKeys', expect.anything()])
       );
     }
+  });
+
+  describe('.dateAfterField() / .dateBeforeField()', () => {
+    it('dateAfterField passes when the field is strictly after the reference field', () => {
+      const S = object({ start: coerce.date(), end: coerce.date() }).dateAfterField('end', 'start');
+      const result = S.safeParse({ start: '2026-01-01', end: '2026-01-02' });
+      expect(result.success).toBe(true);
+    });
+
+    it('dateAfterField fails (code/path/params) when the field is before or equal to the reference field', () => {
+      const S = object({ start: coerce.date(), end: coerce.date() }).dateAfterField('end', 'start');
+      const result = S.safeParse({ start: '2026-01-02', end: '2026-01-02' });
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error.issues).toHaveLength(1);
+        expect(result.error.issues[0]).toMatchObject({
+          code: 'dateAfterField',
+          path: ['end'],
+          params: { field: 'start' },
+        });
+      }
+    });
+
+    it('dateBeforeField passes when the field is strictly before the reference field', () => {
+      const S = object({ start: coerce.date(), end: coerce.date() }).dateBeforeField('start', 'end');
+      const result = S.safeParse({ start: '2026-01-01', end: '2026-01-02' });
+      expect(result.success).toBe(true);
+    });
+
+    it('dateBeforeField fails (code/path/params) when the field is after or equal to the reference field', () => {
+      const S = object({ start: coerce.date(), end: coerce.date() }).dateBeforeField('start', 'end');
+      const result = S.safeParse({ start: '2026-01-02', end: '2026-01-02' });
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error.issues[0]).toMatchObject({
+          code: 'dateBeforeField',
+          path: ['start'],
+          params: { field: 'end' },
+        });
+      }
+    });
+
+    it('renders a localized message naming the reference field', () => {
+      setLocale('es');
+      try {
+        const S = object({ start: coerce.date(), end: coerce.date() }).dateAfterField('end', 'start');
+        const result = S.safeParse({ start: '2026-01-02', end: '2026-01-01' });
+        expect(result.success).toBe(false);
+        if (!result.success) {
+          expect(result.error.issues[0].message).toMatch(/start/);
+        }
+      } finally {
+        setLocale('en');
+      }
+    });
+
+    it('integrates with other object-level checks (runOwnChecks runs both .refine() and .dateAfterField())', () => {
+      const S = object({ eventStart: date(), eventEnd: date(), name: string() })
+        .refine((data) => data.name.length > 0, 'name required')
+        .dateAfterField('eventEnd', 'eventStart');
+      const bad = S.safeParse({ eventStart: new Date('2026-02-01'), eventEnd: new Date('2026-01-01'), name: '' });
+      expect(bad.success).toBe(false);
+      if (!bad.success) {
+        expect(bad.error.issues.map((i) => i.code)).toEqual(expect.arrayContaining(['dateAfterField']));
+      }
+      const good = S.safeParse({ eventStart: new Date('2026-02-01'), eventEnd: new Date('2026-03-01'), name: 'Ana' });
+      expect(good.success).toBe(true);
+    });
+
+    it('skips the check (no throw, no false-positive fail) when an optional reference field is omitted', () => {
+      const S = object({ start: coerce.date().optional(), end: coerce.date() }).dateAfterField('end', 'start');
+      const result = S.safeParse({ end: '2026-01-01' });
+      expect(result.success).toBe(true);
+    });
+
+    it('skips the check when an optional target field is omitted', () => {
+      const S = object({ start: coerce.date(), end: coerce.date().optional() }).dateBeforeField('start', 'end');
+      const result = S.safeParse({ start: '2026-01-01' });
+      expect(result.success).toBe(true);
+    });
   });
 });

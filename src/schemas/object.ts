@@ -3,6 +3,7 @@ import { INVALID, describeReceivedType } from '../core/types';
 import { withPathSegment } from '../core/context';
 import type { ParseContext } from '../core/context';
 import type { ParseResult } from '../core/types';
+import { validateDateAfter, validateDateBefore } from '../validators/date';
 
 // `unknown` (not `any`) in the Output position — `Schema<any, any>` breaks structural
 // assignability for every concrete schema subclass due to variance in the base class's
@@ -185,6 +186,46 @@ export class ObjectSchema<S extends Shape> extends Schema<InferShapeOutput<S>> {
       newShape[k] = field instanceof ObjectSchema ? field.deepPartial().optional() : field.optional();
     }
     return this.cloneStateOnto(new ObjectSchema(newShape));
+  }
+
+  /**
+   * Convenience cross-field check: fails unless `data[field]` is a `Date` strictly after
+   * `data[refField]`. Sugar over `.superRefine()` using the existing `validateDateAfter`
+   * predicate — equivalent to writing the superRefine yourself, just less boilerplate for this
+   * common case.
+   *
+   * By the time this runs, `data` is the FINAL parsed/coerced object (`_parse()` only reaches
+   * `runOwnChecks()`, which is what `.superRefine()` registers into, after every field's own
+   * schema has already succeeded) — so a field declared `date()`/`coerce.date()` in `shape` is
+   * guaranteed to already be a real `Date` here. The `instanceof Date` guard below is therefore
+   * only defensive against two legitimate non-error cases, not against a parse-ordering bug:
+   * (1) `field`/`refField` wasn't declared as a date schema at all (a schema-definition mistake,
+   * not something this check should report), and (2) either field is `optional()` and the input
+   * omitted it, so its value is `undefined` — that absence is the field's own concern, not this
+   * cross-field comparison's, so the check is silently skipped rather than false-failing.
+   */
+  dateAfterField<K extends keyof S, R extends keyof S>(field: K, refField: R, msg?: string): this {
+    return this.superRefine((data, ctx) => {
+      const value = (data as any)[field];
+      const ref = (data as any)[refField];
+      if (!(value instanceof Date) || !(ref instanceof Date)) return;
+      if (!validateDateAfter(value, ref)) {
+        ctx.addIssue({ code: 'dateAfterField', path: [String(field)], message: msg, params: { field: String(refField) } });
+      }
+    });
+  }
+
+  /** Like `.dateAfterField()`, but fails unless `data[field]` is strictly before `data[refField]`.
+   * See `.dateAfterField()`'s JSDoc for the guard's rationale (same reasoning, reversed predicate). */
+  dateBeforeField<K extends keyof S, R extends keyof S>(field: K, refField: R, msg?: string): this {
+    return this.superRefine((data, ctx) => {
+      const value = (data as any)[field];
+      const ref = (data as any)[refField];
+      if (!(value instanceof Date) || !(ref instanceof Date)) return;
+      if (!validateDateBefore(value, ref)) {
+        ctx.addIssue({ code: 'dateBeforeField', path: [String(field)], message: msg, params: { field: String(refField) } });
+      }
+    });
   }
 }
 
