@@ -264,9 +264,18 @@ export abstract class Schema<Output = unknown, Input = Output> {
 
   /** Adds a custom validation check: `fn` receives the already-parsed value and returns `true`
    * (valid) or `false` (invalid, reported with `msg` or the default `refine` message). For richer
-   * control over the reported issue(s), use `superRefine()` instead. */
-  refine(fn: (value: Output) => boolean, msg?: MessageArg): this {
-    return this._check('refine', (v) => fn(v), msg);
+   * control over the reported issue(s), use `superRefine()` instead. `fn` may be `async` — detected
+   * via `fn.constructor.name === 'AsyncFunction'`, same convention as `superRefine()` — which routes
+   * the check through `_checkAsync()` so `.parse()`/`.safeParse()` correctly reject upfront with
+   * "use parseAsync()" instead of either silently passing or throwing a raw error from inside
+   * `runChecks()` (round-2 stress test finding: `.refine(async fn)` had no detection at all prior
+   * to this fix, the same defect class as `superRefine()`'s pre-fix bug). */
+  refine(fn: (value: Output) => boolean | Promise<boolean>, msg?: MessageArg): this {
+    const isAsyncFn = (fn as { constructor: { name: string } }).constructor.name === 'AsyncFunction';
+    if (isAsyncFn) {
+      return this._checkAsync('refine', (v) => fn(v) as Promise<boolean>, msg);
+    }
+    return this._check('refine', (v) => fn(v) as boolean, msg);
   }
 
   /**
@@ -285,10 +294,11 @@ export abstract class Schema<Output = unknown, Input = Output> {
    * `async` `fn`, that read happened before the function's body (past its first `await`) ever
    * ran, so `fn` was fired-and-forgotten and its `ctx.addIssue()` calls landed on an
    * already-resolved/already-thrown `ParseResult`/`ValiValidError`, making the whole check a
-   * silent no-op. A plain sync function that manually returns a thenable without the `async`
-   * keyword isn't detected by this heuristic and still throws a clear
-   * "Async check reached the sync runChecks()" error (see `run-checks.ts`) rather than silently
-   * dropping the result — write `async (data, ctx) => {...}` explicitly to get the real fix.
+   * silent no-op. A plain sync function that manually returns a `Promise` instance (not via the
+   * `async` keyword) IS still detected, since the fallback check is `instanceof Promise`, not the
+   * `AsyncFunction` heuristic alone — but a function returning a duck-typed, non-`Promise`
+   * thenable is NOT caught by either check and silently reproduces this same no-op bug. Always
+   * write `async (data, ctx) => {...}` (or return a real `Promise`) to get the real fix.
    */
   superRefine(fn: (value: Output, ctx: ParseContext) => void | Promise<void>): this {
     const isAsyncFn = (fn as { constructor: { name: string } }).constructor.name === 'AsyncFunction';

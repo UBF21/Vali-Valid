@@ -433,3 +433,30 @@ describe('round2 adversarial — original categories, re-run fresh', () => {
     }
   });
 });
+
+describe('BUG FIX regression: refine(async fn) had no AsyncFunction detection (sibling of the superRefine bug)', () => {
+  it('an async refine() that should FAIL is awaited and correctly rejects via safeParseAsync()', async () => {
+    const Schema = vv.object({ n: vv.number() }).refine(async (data) => {
+      await new Promise((r) => setTimeout(r, 0));
+      return data.n >= 0;
+    }, 'n must be non-negative');
+    const result = await Schema.safeParseAsync({ n: -5 });
+    expect(result.success).toBe(false);
+  });
+
+  it('an async refine() that should PASS does not false-positive-fail', async () => {
+    const Schema = vv.object({ n: vv.number() }).refine(async (data) => {
+      await new Promise((r) => setTimeout(r, 0));
+      return data.n >= 0;
+    });
+    const result = await Schema.safeParseAsync({ n: 5 });
+    expect(result.success).toBe(true);
+  });
+
+  it('a schema with only an async refine() correctly flags _hasAsync and rejects the true sync entry points', () => {
+    const Schema = vv.object({ n: vv.number() }).refine(async (data) => data.n >= 0);
+    expect((Schema as any)._hasAsync).toBe(true);
+    expect(() => Schema.safeParse({ n: 5 })).toThrow(/parseAsync/i);
+    expect(() => Schema.parse({ n: 5 })).toThrow(/parseAsync/i);
+  });
+});
