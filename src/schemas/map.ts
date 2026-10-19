@@ -26,8 +26,18 @@ export class MapSchema<K extends AnySchema, V extends AnySchema> extends Schema<
       // once here (not twice, one per check, as the old `withPathSegment`-per-check version did)
       // so there is exactly one segment to own and pop once this entry's async work settles.
       ctx.path.push(i);
-      const keyResult = this.keySchema._parse(k, ctx) as ParseResult<unknown> | Promise<ParseResult<unknown>>;
-      const valResult = this.valueSchema._parse(v, ctx) as ParseResult<unknown> | Promise<ParseResult<unknown>>;
+      let keyResult: ParseResult<unknown> | Promise<ParseResult<unknown>>;
+      let valResult: ParseResult<unknown> | Promise<ParseResult<unknown>>;
+      try {
+        keyResult = this.keySchema._parse(k, ctx) as ParseResult<unknown> | Promise<ParseResult<unknown>>;
+        valResult = this.valueSchema._parse(v, ctx) as ParseResult<unknown> | Promise<ParseResult<unknown>>;
+      } catch (e) {
+        // Restores the pre-4944a7c guarantee: a synchronous throw (from either the key or the
+        // value check) must still pop this segment on its way out, same as the old
+        // `withPathSegment`'s `finally` did.
+        ctx.path.pop();
+        throw e;
+      }
       // By the time `_parse()` is reached with a Promise-returning entry, the caller is
       // guaranteed to be `.parseAsync()`/`.safeParseAsync()` — see object.ts's `_parse()`
       // comment for the full rationale (same reasoning applies to every container schema).

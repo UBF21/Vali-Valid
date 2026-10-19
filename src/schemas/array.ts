@@ -28,7 +28,16 @@ export function createArraySchema(SchemaClass: typeof SchemaBase) {
       let anyInvalid = false;
       for (let i = 0; i < input.length; i++) {
         ctx.path.push(i);
-        const result = this.item._parse(input[i], ctx) as ParseResult<unknown> | Promise<ParseResult<unknown>>;
+        let result: ParseResult<unknown> | Promise<ParseResult<unknown>>;
+        try {
+          result = this.item._parse(input[i], ctx) as ParseResult<unknown> | Promise<ParseResult<unknown>>;
+        } catch (e) {
+          // Restores the pre-4944a7c guarantee: a synchronous throw (e.g. a native `RangeError`
+          // from deep non-`lazy()` recursion, caught by `Schema._invokeParse()`) must still pop
+          // this segment on its way out, same as the old `withPathSegment`'s `finally` did.
+          ctx.path.pop();
+          throw e;
+        }
         // By the time `_parse()` is reached with a Promise-returning item, the caller is
         // guaranteed to be `.parseAsync()`/`.safeParseAsync()` — see object.ts's `_parse()`
         // comment for the full rationale (same reasoning applies to every container schema).

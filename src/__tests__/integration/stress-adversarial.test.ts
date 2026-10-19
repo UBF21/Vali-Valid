@@ -323,6 +323,50 @@ describe('BUG FIX regression: nested container async path corruption', () => {
 });
 
 // ============================================================================================
+// BUG FIX REGRESSION — pop-on-synchronous-throw guarantee lost in the fix above.
+//
+// Root cause: the fix above (leaving a container's segment pushed on a pending Promise) replaced
+// the old `withPathSegment(ctx, segment, fn)` helper, which used a `try/finally` to GUARANTEE its
+// pop fired even if `fn()` threw synchronously. The manual push/pop code only popped on the clean
+// non-Promise, non-throwing path — a synchronous throw (e.g. the native `RangeError` from deep
+// non-`lazy()` recursion, caught by `Schema._invokeParse()`) skipped straight past the pop, so
+// every nested container frame that was mid-loop when the stack overflow hit leaked its pushed
+// segment. With 20,000+ nested `array(array(array(...)))` levels, this polluted `ctx.path` with
+// one leaked `0` per unwound frame instead of the correct, fully-unwound `[]`.
+// ============================================================================================
+describe('BUG FIX regression: pop-on-synchronous-throw guarantee (nested RangeError path pollution)', () => {
+  function buildDeeplyNestedArraySchema(depth: number) {
+    let schema: any = string();
+    for (let i = 0; i < depth; i++) schema = array(schema);
+    return schema;
+  }
+
+  function buildDeeplyNestedArrayInput(depth: number): unknown {
+    let input: unknown = 'leaf';
+    for (let i = 0; i < depth; i++) input = [input];
+    return input;
+  }
+
+  it('a native RangeError from 20,000+ levels of non-lazy() nested array() recursion reports an unpolluted path (empty), not thousands of leaked index segments', () => {
+    const DEPTH = 20_000;
+    const Schema = buildDeeplyNestedArraySchema(DEPTH);
+    const input = buildDeeplyNestedArrayInput(DEPTH);
+
+    let result: ReturnType<typeof Schema.safeParse> | undefined;
+    expect(() => { result = Schema.safeParse(input); }).not.toThrow();
+    expect(result!.success).toBe(false);
+    if (!result!.success) {
+      const overflowIssue = result!.error.issues.find((i: { code: string }) => i.code === 'max_depth_exceeded');
+      expect(overflowIssue).toBeDefined();
+      // Pre-fix (4944a7c without the sync-throw guarantee): path was `[0,0,0,...]` with one
+      // leaked `0` per unwound container frame. Post-fix: every frame pops its own segment on
+      // the way out, so the path is back to empty by the time `_invokeParse()` reports it.
+      expect(overflowIssue!.path).toEqual([]);
+    }
+  });
+});
+
+// ============================================================================================
 // 4. Prototype pollution / unsafe keys
 // ============================================================================================
 describe('stress 4: prototype pollution / unsafe keys', () => {

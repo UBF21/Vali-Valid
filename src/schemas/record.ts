@@ -31,7 +31,15 @@ export class RecordSchema<K extends Schema<string, any>, V extends AnySchema> ex
       const key = keys[i];
       const keyResult = this.keySchema._parse(key, ctx) as ParseResult<unknown> | Promise<ParseResult<unknown>>;
       ctx.path.push(key);
-      const valResult = this.valueSchema._parse(record[key], ctx) as ParseResult<unknown> | Promise<ParseResult<unknown>>;
+      let valResult: ParseResult<unknown> | Promise<ParseResult<unknown>>;
+      try {
+        valResult = this.valueSchema._parse(record[key], ctx) as ParseResult<unknown> | Promise<ParseResult<unknown>>;
+      } catch (e) {
+        // Restores the pre-4944a7c guarantee: a synchronous throw must still pop this segment
+        // on its way out, same as the old `withPathSegment`'s `finally` did.
+        ctx.path.pop();
+        throw e;
+      }
       // By the time `_parse()` is reached with a Promise-returning entry, the caller is
       // guaranteed to be `.parseAsync()`/`.safeParseAsync()` — see object.ts's `_parse()`
       // comment for the full rationale (same reasoning applies to every container schema).

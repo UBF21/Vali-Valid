@@ -22,7 +22,15 @@ export class SetSchema<T extends AnySchema> extends Schema<Set<T['_output']>> {
     let anyInvalid = false;
     for (let i = 0; i < values.length; i++) {
       ctx.path.push(i);
-      const r = this.item._parse(values[i], ctx) as ParseResult<unknown> | Promise<ParseResult<unknown>>;
+      let r: ParseResult<unknown> | Promise<ParseResult<unknown>>;
+      try {
+        r = this.item._parse(values[i], ctx) as ParseResult<unknown> | Promise<ParseResult<unknown>>;
+      } catch (e) {
+        // Restores the pre-4944a7c guarantee: a synchronous throw must still pop this segment
+        // on its way out, same as the old `withPathSegment`'s `finally` did.
+        ctx.path.pop();
+        throw e;
+      }
       // By the time `_parse()` is reached with a Promise-returning item, the caller is
       // guaranteed to be `.parseAsync()`/`.safeParseAsync()` — see object.ts's `_parse()`
       // comment for the full rationale (same reasoning applies to every container schema).

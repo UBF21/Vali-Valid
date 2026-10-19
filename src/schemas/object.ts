@@ -86,7 +86,15 @@ export class ObjectSchema<S extends Shape> extends Schema<InferShapeOutput<S>> {
     for (let idx = 0; idx < keys.length; idx++) {
       const key = keys[idx];
       ctx.path.push(key);
-      const fieldResult = this.shape[key]._parse(record[key], ctx) as ParseResult<unknown> | Promise<ParseResult<unknown>>;
+      let fieldResult: ParseResult<unknown> | Promise<ParseResult<unknown>>;
+      try {
+        fieldResult = this.shape[key]._parse(record[key], ctx) as ParseResult<unknown> | Promise<ParseResult<unknown>>;
+      } catch (e) {
+        // Restores the pre-4944a7c guarantee: a synchronous throw must still pop this segment
+        // on its way out, same as the old `withPathSegment`'s `finally` did.
+        ctx.path.pop();
+        throw e;
+      }
       // By the time `_parse()` is reached with a Promise-returning field, the caller is
       // guaranteed to be `.parseAsync()`/`.safeParseAsync()` — `.parse()`/`.safeParse()` already
       // throw on `_hasAsync` before ever calling `_parse()` (see Schema.parse/safeParse). So it's
@@ -196,7 +204,14 @@ export class ObjectSchema<S extends Shape> extends Schema<InferShapeOutput<S>> {
         r = pendingFirst;
       } else {
         ctx.path.push(k);
-        r = this._catchallSchema!._parse(state.record[k], ctx) as ParseResult<unknown> | Promise<ParseResult<unknown>>;
+        try {
+          r = this._catchallSchema!._parse(state.record[k], ctx) as ParseResult<unknown> | Promise<ParseResult<unknown>>;
+        } catch (e) {
+          // Restores the pre-4944a7c guarantee: a synchronous throw must still pop this
+          // segment on its way out, same as the old `withPathSegment`'s `finally` did.
+          ctx.path.pop();
+          throw e;
+        }
         // Same rule as the field loop above: leave `k` pushed if this settles async — popped
         // once by `applyCatchallAsync()` when the promise actually settles, not here.
         if (!(r instanceof Promise)) ctx.path.pop();
