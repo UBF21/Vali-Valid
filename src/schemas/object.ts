@@ -279,6 +279,14 @@ export class ObjectSchema<S extends Shape> extends Schema<InferShapeOutput<S>> {
     next._unknownKeys = this._unknownKeys;
     next._catchallSchema = this._catchallSchema;
     next._metaInfo = { ...this._metaInfo };
+    // `next`'s constructor already set `_hasAsyncFlag` from its (derived) shape. But the copied
+    // `_checks` (an async `.refine()`/`.superRefine()`/`.check()` on the parent) and copied
+    // `_catchallSchema` (an async catchall) also contribute asyncness and were NOT seen by that
+    // constructor — OR them in. Recomputed from the actual copied state (not blindly inherited
+    // from `this._hasAsyncFlag`) so pick/omit, which may drop the only async *field*, don't
+    // over-report async when no async check/catchall survives the derivation.
+    next._hasAsyncFlag =
+      next._hasAsyncFlag || next._checks.some((c) => c.async) || (next._catchallSchema?._hasAsync ?? false);
     return next;
   }
 
