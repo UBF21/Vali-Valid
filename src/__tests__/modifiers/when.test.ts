@@ -79,6 +79,42 @@ describe('.when()', () => {
     expect(() => S.parse({ method: 'phone' })).toThrow(/use parseAsync/);
   });
 
+  // round-7 re-verification, fresh angle on Part 2 item 2: unlike the tests above (which exercise
+  // an async `is` PREDICATE), this one keeps `is` fully synchronous and instead puts the async
+  // work inside `then` itself (a `.refine(async fn)` on the selected branch's schema). Confirms
+  // the wrapper's `_hasAsyncFlag` — set once, at construction, from `config.then._hasAsync` — is
+  // correctly true even though nothing about evaluating `is` or selecting the branch is async; the
+  // asynchrony is purely inside the branch's OWN checks, not the branch-selection mechanism.
+  it('.when() with a sync `is` but an async check inside `then` is still flagged/awaited correctly', async () => {
+    let dbCalls = 0;
+    const S = object({
+      method: string(),
+      email: string().when('method', {
+        is: (method: unknown) => method === 'email', // fully sync predicate
+        then: string()
+          .email()
+          .refine(async (v) => {
+            dbCalls++;
+            return v !== 'taken@b.com'; // pretend uniqueness check
+          }, 'already taken'),
+        otherwise: string().optional() as any,
+      }),
+    });
+    expect(S._hasAsync).toBe(true);
+    // Sync path must refuse upfront, not silently skip the async refine.
+    expect(() => S.safeParse({ method: 'email', email: 'free@b.com' })).toThrow(/use safeParseAsync/);
+    const ok = await S.safeParseAsync({ method: 'email', email: 'free@b.com' });
+    expect(ok).toEqual({ success: true, data: { method: 'email', email: 'free@b.com' } });
+    const taken = await S.safeParseAsync({ method: 'email', email: 'taken@b.com' });
+    expect(taken.success).toBe(false);
+    expect(dbCalls).toBe(2); // refine actually ran both times, not skipped
+    // otherwise branch never touches the async refine — but the wrapper-level flag still applies
+    // to the whole `.when()` instance (documented, instance-level behavior), so even a `phone`
+    // input must go through the async path.
+    const phoneOk = await S.safeParseAsync({ method: 'phone' });
+    expect(phoneOk).toEqual({ success: true, data: { method: 'phone' } });
+  });
+
   it('nested when() inside when() — both levels resolve correctly', async () => {
     const S = object({
       country: string(),

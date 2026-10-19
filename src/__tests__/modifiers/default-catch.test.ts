@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { Schema } from '../../core/schema';
 import { valid, INVALID } from '../../core/types';
 import type { ParseContext } from '../../core/context';
+import { coerce } from '../../coerce/index';
 
 class TestNumber extends Schema<number> {
   _parse(input: unknown, ctx: ParseContext) {
@@ -66,6 +67,31 @@ describe('default()/catch() wrappers', () => {
     const s = new TestNumber().default('not-a-number' as unknown as number);
     expect(s.safeParse(undefined).success).toBe(false);
     expect(s.safeParse(5)).toEqual({ success: true, data: 5 });
+  });
+
+  // round-7 stress test (bug #12, same silent-failure shape as bug #11's `when()` `is`): a
+  // `.default()` factory may itself be `async` — a reasonable thing to write (e.g. resolving the
+  // default from a cache/config lookup), exactly like `.catch()`'s fallback factory already
+  // handles. Prior to the fix, `default.ts` never checked whether `defaultValue` was an async
+  // function: `(this.defaultValue as () => S['_output'])()` was called and its return value (an
+  // unresolved `Promise`, not the value it resolves to) was handed straight into `inner._parse()`
+  // as-is, AND `_hasAsyncFlag` never accounted for the factory itself being async (only
+  // `inner._hasAsync`), so `.safeParse()` (the fully-sync path) didn't even throw its "use
+  // safeParseAsync()" guard. Against `coerce.string()` (which coerces via `String(input)` and
+  // never fails at the coercion step), the Promise instance silently coerces to the literal
+  // string `"[object Promise]"` and VALIDATES SUCCESSFULLY — no thrown error at all, a
+  // plausible-looking but completely wrong value, the exact silent-failure shape as bug #11.
+  it('default() awaits an async factory instead of handing inner._parse() a raw Promise', () => {
+    const s = coerce.string().default((async () => 'resolved-default') as unknown as () => string);
+    // Must be flagged async so the sync path refuses instead of silently mis-validating.
+    expect((s as unknown as { _hasAsync: boolean })._hasAsync).toBe(true);
+    expect(() => s.safeParse(undefined)).toThrow(/use safeParseAsync/);
+  });
+
+  it('default() async factory resolves to the real default value under safeParseAsync()/parseAsync()', async () => {
+    const s = coerce.string().default((async () => 'resolved-default') as unknown as () => string);
+    await expect(s.safeParseAsync(undefined)).resolves.toEqual({ success: true, data: 'resolved-default' });
+    await expect(s.parseAsync('explicit')).resolves.toBe('explicit');
   });
 
   it('catch() accepts a fallback factory function, called lazily', () => {
