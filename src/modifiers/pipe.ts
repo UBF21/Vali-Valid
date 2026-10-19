@@ -11,15 +11,26 @@ export function createPipeSchema(SchemaClass: typeof SchemaBase) {
       super();
       (this as any)._hasAsyncFlag = source._hasAsync || target._hasAsync;
     }
+    // BUG FIX (round-3 stress test): must run `.refine()`/`.superRefine()`/`.check()` chained
+    // onto THIS pipe wrapper (via the shared `runOwnChecks()` helper, same convention as every
+    // other modifier — optional/nullable/nullish/default/catch/transform). Previously this
+    // method returned `target._parse(...)`'s result directly, which skipped `this._checks`
+    // entirely — any check chained after `.pipe(...)` was silently never invoked.
     _parse(input: unknown, ctx: ParseContext): ParseResult<T['_output']> | Promise<ParseResult<T['_output']>> {
+      const applyOwn = (r: ParseResult<T['_output']>): ParseResult<T['_output']> | Promise<ParseResult<T['_output']>> =>
+        r.status === 'invalid' ? r : (this as any).runOwnChecks(r.value, ctx);
       const sourceResult = this.source._parse(input, ctx);
       if (sourceResult instanceof Promise) {
-        return sourceResult.then((r: ParseResult<S['_output']>) =>
-          r.status === 'invalid' ? r : this.target._parse(r.value, ctx)
-        ) as Promise<ParseResult<T['_output']>>;
+        return sourceResult.then(async (r: ParseResult<S['_output']>) => {
+          if (r.status === 'invalid') return r as ParseResult<T['_output']>;
+          const targetResult = this.target._parse(r.value, ctx);
+          const resolved = targetResult instanceof Promise ? await targetResult : targetResult;
+          return applyOwn(resolved as ParseResult<T['_output']>);
+        }) as Promise<ParseResult<T['_output']>>;
       }
       if (sourceResult.status === 'invalid') return sourceResult as ParseResult<T['_output']>;
-      return this.target._parse(sourceResult.value, ctx) as ParseResult<T['_output']> | Promise<ParseResult<T['_output']>>;
+      const targetResult = this.target._parse(sourceResult.value, ctx) as ParseResult<T['_output']> | Promise<ParseResult<T['_output']>>;
+      return targetResult instanceof Promise ? targetResult.then(applyOwn) : applyOwn(targetResult);
     }
   };
 }

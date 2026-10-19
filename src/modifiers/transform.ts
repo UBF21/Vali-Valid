@@ -1,4 +1,4 @@
-import { valid, INVALID, ABORT } from '../core/types';
+import { INVALID, ABORT } from '../core/types';
 import type { ParseContext } from '../core/context';
 import type { ParseResult } from '../core/types';
 import type { Schema as SchemaBase } from '../core/schema';
@@ -28,6 +28,14 @@ export function createTransformSchema(SchemaClass: typeof SchemaBase) {
     _applyTransform(innerResult: ParseResult<S['_output']>, ctx: ParseContext): ParseResult<O> | Promise<ParseResult<O>> {
       if (innerResult.status === 'invalid') return INVALID;
       const out = this.fn(innerResult.value, ctx);
+      // BUG FIX (round-3 stress test): must run `.refine()`/`.superRefine()`/`.check()` chained
+      // onto THIS transform wrapper (via the shared `runOwnChecks()` helper — same convention as
+      // every other modifier: optional/nullable/nullish/default/catch). Previously this method
+      // returned `valid(out)`/`valid(resolved)` directly, which skipped `this._checks` entirely —
+      // any check chained after `.transform(...)` was silently never invoked, for both sync and
+      // async transform fns alike.
+      const applyOwn = (resolved: O | typeof ABORT) =>
+        resolved === ABORT ? INVALID : (this as any).runOwnChecks(resolved as O, ctx);
       if (out instanceof Promise) {
         // See post-ship audit fix 2 — do NOT set `this._hasAsyncFlag = true` here. A
         // conditionally-async transform fn (sync for some inputs, async for others) would
@@ -36,9 +44,12 @@ export function createTransformSchema(SchemaClass: typeof SchemaBase) {
         // async branch. `Schema.parse()`/`safeParse()`'s existing `result instanceof Promise`
         // guard (schema.ts) already converts THIS call's unexpected Promise into a clear error
         // without mutating any instance-level state.
-        return out.then((resolved) => (resolved === ABORT ? INVALID : valid(resolved as O)));
+        return out.then((resolved) => {
+          const r = applyOwn(resolved);
+          return r instanceof Promise ? r : (r as ParseResult<O>);
+        });
       }
-      return out === ABORT ? INVALID : valid(out as O);
+      return applyOwn(out);
     }
   };
 }

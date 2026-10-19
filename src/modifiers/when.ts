@@ -26,6 +26,11 @@ export function createWhenSchema(SchemaClass: typeof SchemaBase) {
         base._hasAsync || config.then._hasAsync || (config.otherwise?._hasAsync ?? false);
     }
 
+    // BUG FIX (round-3 stress test): must run `.refine()`/`.superRefine()`/`.check()` chained
+    // onto THIS `.when()` wrapper (via the shared `runOwnChecks()` helper, same convention as
+    // every other modifier). Previously this method returned the selected branch's `_parse()`
+    // result directly, which skipped `this._checks` entirely — any check chained after
+    // `.when(...)` was silently never invoked.
     _parse(input: unknown, ctx: ParseContext): ParseResult<Base['_output']> | Promise<ParseResult<Base['_output']>> {
       const parent = (ctx.parent ?? {}) as Record<string, unknown>;
       const watchedValues = this.fields.map((f) => parent[f]);
@@ -34,7 +39,9 @@ export function createWhenSchema(SchemaClass: typeof SchemaBase) {
           ? (this.config.is as IsPredicate)(...watchedValues)
           : watchedValues.length === 1 && watchedValues[0] === this.config.is;
       const target = matches ? this.config.then : (this.config.otherwise ?? this.base);
-      return target._parse(input, ctx) as ParseResult<Base['_output']> | Promise<ParseResult<Base['_output']>>;
+      const result = target._parse(input, ctx) as ParseResult<Base['_output']> | Promise<ParseResult<Base['_output']>>;
+      const applyOwn = (r: ParseResult<Base['_output']>) => (r.status === 'invalid' ? r : (this as any).runOwnChecks(r.value, ctx));
+      return result instanceof Promise ? result.then(applyOwn) : applyOwn(result);
     }
   };
 }

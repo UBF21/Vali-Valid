@@ -10,8 +10,15 @@ export class PreprocessSchema<O> extends Schema<O, unknown> {
     super();
     this._hasAsyncFlag = inner._hasAsync;
   }
+  // BUG FIX (round-3 stress test): must run `.refine()`/`.superRefine()`/`.check()` chained
+  // onto THIS preprocess wrapper (via the shared `runOwnChecks()` helper, same convention as
+  // every other modifier). Previously this method returned `inner._parse()`'s result directly,
+  // which skipped `this._checks` entirely — any check chained after `.preprocess(...)` was
+  // silently never invoked.
   _parse(input: unknown, ctx: ParseContext): any {
-    return this.inner._parse(this.fn(input), ctx);
+    const result = this.inner._parse(this.fn(input), ctx);
+    const applyOwn = (r: any) => (r.status === 'invalid' ? r : (this as any).runOwnChecks(r.value, ctx));
+    return result instanceof Promise ? result.then(applyOwn) : applyOwn(result);
   }
 }
 
