@@ -269,18 +269,45 @@ export abstract class Schema<Output = unknown, Input = Output> {
     return this._check('refine', (v) => fn(v), msg);
   }
 
-  /** Like `refine()`, but `fn` reports issues itself via `ctx.addIssue(...)` (so it can add
+  /**
+   * Like `refine()`, but `fn` reports issues itself via `ctx.addIssue(...)` (so it can add
    * multiple issues, set a custom `path`, or vary the message/code per failure) instead of
-   * returning a boolean. */
-  superRefine(fn: (value: Output, ctx: ParseContext) => void): this {
-    this._checks.push({
+   * returning a boolean. `fn` may be `async` (e.g. awaiting a DB/network lookup before calling
+   * `ctx.addIssue()`) — detected via `fn.constructor.name === 'AsyncFunction'` at registration
+   * time, same convention as every other async-detection in this codebase (see `.when()`'s
+   * `_hasAsync` propagation). When detected, this marks the check async (routes through
+   * `runChecksAsync()`, which actually `await`s it) and sets `_hasAsyncFlag` so `.parse()`/
+   * `.safeParse()` correctly reject the schema upfront with "use parseAsync()" instead of
+   * silently resolving before the async body has run.
+   *
+   * Root-cause bug fixed here (round-2 stress test): previously `fn`'s return value was
+   * discarded unconditionally and `ctx.issues.length === before` was read immediately — for an
+   * `async` `fn`, that read happened before the function's body (past its first `await`) ever
+   * ran, so `fn` was fired-and-forgotten and its `ctx.addIssue()` calls landed on an
+   * already-resolved/already-thrown `ParseResult`/`ValiValidError`, making the whole check a
+   * silent no-op. A plain sync function that manually returns a thenable without the `async`
+   * keyword isn't detected by this heuristic and still throws a clear
+   * "Async check reached the sync runChecks()" error (see `run-checks.ts`) rather than silently
+   * dropping the result — write `async (data, ctx) => {...}` explicitly to get the real fix.
+   */
+  superRefine(fn: (value: Output, ctx: ParseContext) => void | Promise<void>): this {
+    const isAsyncFn = (fn as { constructor: { name: string } }).constructor.name === 'AsyncFunction';
+    const check: Check = {
       code: 'superRefine',
       validate: (v: Output, ctx: ParseContext) => {
         const before = ctx.issues.length;
-        fn(v, ctx);
+        const result = fn(v, ctx);
+        if (result instanceof Promise) {
+          return result.then(() => ctx.issues.length === before);
+        }
         return ctx.issues.length === before; // false ⇒ _parse's generic loop won't double-report; superRefine reports via ctx directly
       },
-    });
+    };
+    if (isAsyncFn) {
+      check.async = true;
+      this._hasAsyncFlag = true;
+    }
+    this._checks.push(check);
     return this;
   }
 

@@ -34,7 +34,15 @@ export function createCatchSchema(SchemaClass: typeof SchemaBase) {
         const outcome = r.status === 'invalid' || subCtx.issues.length > 0 ? resolveFallback() : r;
         return (this as any).runOwnChecks((outcome as any).value, ctx);
       };
-      return result instanceof Promise ? result.then(decide) : decide(result);
+      // Root-cause fix (round-2 stress test, Part C): a rejected inner Promise (e.g. an async
+      // `.check()`/`superRefine()` that THROWS rather than reporting a normal `invalid` status —
+      // a JS exception, not a validation failure) previously propagated straight out of
+      // `.catch()` uncaught, contradicting this method's own doc ("if parsing fails for ANY
+      // reason, `fallback` is substituted"). `.then(decide, onRejected)`'s second arg treats a
+      // rejection the same as a structural `invalid` result: substitute the fallback instead of
+      // letting the rejection escape.
+      const onRejected = () => (this as any).runOwnChecks((resolveFallback() as any).value, ctx);
+      return result instanceof Promise ? result.then(decide, onRejected) : decide(result);
     }
   };
 }
