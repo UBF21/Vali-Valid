@@ -138,6 +138,11 @@ describe('parsePng', () => {
   it('returns null for non-PNG bytes', () => {
     expect(parsePng(buildGif(10, 10))).toBeNull();
   });
+  it('returns null when the 8-byte signature is long enough but one byte mismatches', () => {
+    const buf = buildPng(1, 2);
+    buf[3] = 0x00; // signature byte 3 should be 0x47 ('G')
+    expect(parsePng(buf)).toBeNull();
+  });
 });
 
 describe('parseGif', () => {
@@ -167,6 +172,20 @@ describe('parseBmp', () => {
   it('returns null for non-BMP bytes', () => {
     expect(parseBmp(buildPng(10, 10))).toBeNull();
   });
+  it('returns null for a BITMAPCOREHEADER BMP truncated before the width/height fields', () => {
+    const buf = new Uint8Array(20); // headerSize === 12 branch needs >= 22 bytes total
+    buf[0] = 0x42;
+    buf[1] = 0x4d;
+    new DataView(buf.buffer).setUint32(14, 12, true);
+    expect(parseBmp(buf)).toBeNull();
+  });
+  it('returns null for a non-core-header BMP truncated before the width/height fields', () => {
+    const buf = new Uint8Array(20); // headerSize !== 12 branch needs >= 26 bytes total
+    buf[0] = 0x42;
+    buf[1] = 0x4d;
+    new DataView(buf.buffer).setUint32(14, 40, true);
+    expect(parseBmp(buf)).toBeNull();
+  });
 });
 
 describe('parseJpeg', () => {
@@ -180,6 +199,24 @@ describe('parseJpeg', () => {
     // SOI + a single APP0 marker with no payload, then nothing else — the scan runs off the end.
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x02]);
     expect(parseJpeg(bytes)).toBeNull();
+  });
+  it('returns null when a marker byte is malformed mid-stream (missing 0xFF prefix)', () => {
+    // SOI, then an APP0 marker (length=2, no payload) that advances straight into a non-0xFF byte.
+    const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x02, 0x00, 0x00]);
+    expect(parseJpeg(bytes)).toBeNull();
+  });
+  it('returns null when a marker is found but its length field would run past the scan limit', () => {
+    const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
+    expect(parseJpeg(bytes)).toBeNull();
+  });
+  it('returns null when a SOF marker is found but there are not enough bytes left for width/height', () => {
+    const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xc0, 0x00, 0x08, 0x08]);
+    expect(parseJpeg(bytes)).toBeNull();
+  });
+  it('skips over no-payload markers (e.g. RST) before reaching the SOF marker', () => {
+    const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xd0, 0xff, 0xc0, 0x00, 0x08, 0x08, 0x02, 0x58, 0x01, 0xf4]);
+    // height = 0x0258 (600), width = 0x01f4 (500)
+    expect(parseJpeg(bytes)).toEqual({ width: 500, height: 600 });
   });
 });
 
@@ -202,6 +239,28 @@ describe('parseWebp', () => {
     buf.set([...'ANIM'].map((c) => c.charCodeAt(0)), 12);
     expect(parseWebp(buf)).toBeNull();
   });
+  it('returns null for a VP8 chunk truncated before the sync code/dimensions', () => {
+    const buf = buildWebpVp8(100, 100).slice(0, 25);
+    expect(parseWebp(buf)).toBeNull();
+  });
+  it('returns null for a VP8 chunk with a corrupted sync code', () => {
+    const buf = buildWebpVp8(100, 100);
+    buf[23] = 0x00; // sync code should be 0x9d 0x01 0x2a at offset 23-25
+    expect(parseWebp(buf)).toBeNull();
+  });
+  it('returns null for a VP8L chunk truncated before the bitstream', () => {
+    const buf = buildWebpVp8l(10, 10).slice(0, 22);
+    expect(parseWebp(buf)).toBeNull();
+  });
+  it('returns null for a VP8L chunk with a corrupted signature byte', () => {
+    const buf = buildWebpVp8l(10, 10);
+    buf[20] = 0x00; // signature should be 0x2f at offset 20
+    expect(parseWebp(buf)).toBeNull();
+  });
+  it('returns null for a VP8X chunk truncated before the dimensions', () => {
+    const buf = buildWebpVp8x(10, 10).slice(0, 25);
+    expect(parseWebp(buf)).toBeNull();
+  });
 });
 
 describe('parseSvg', () => {
@@ -219,6 +278,12 @@ describe('parseSvg', () => {
   });
   it('returns null for non-SVG bytes', () => {
     expect(parseSvg(buildPng(10, 10))).toBeNull();
+  });
+  it('falls back to scanning the whole text when the opening <svg> tag never closes', () => {
+    // No closing `>` on the <svg ...> tag, so the tag-matching regex fails to match and the
+    // width/height lookup falls back to scanning the raw decoded text instead.
+    const svg = '<svg width="10" height="20"';
+    expect(parseSvg(buildSvg(svg))).toEqual({ width: 10, height: 20 });
   });
 });
 

@@ -31,6 +31,10 @@ describe('coerce.*', () => {
     expect(coerce.boolean().safeParse('maybe').success).toBe(false);
   });
 
+  it('coerce.boolean() rejects a non-boolean, non-string input (e.g. a number) directly', () => {
+    expect(coerce.boolean().safeParse(42).success).toBe(false);
+  });
+
   it('coerce.number() chains NumberSchema checks directly (no .pipe() needed)', () => {
     expect(coerce.number().int().positive().safeParse('42')).toEqual({ success: true, data: 42 });
     expect(coerce.number().int().positive().safeParse('42.5').success).toBe(false);

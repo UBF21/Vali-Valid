@@ -14,7 +14,7 @@ import { literal } from '../schemas/literal';
 import { lazy } from '../schemas/lazy';
 import { coerce } from '../coerce/index';
 import { ValiValidError } from '../core/error';
-import { runChecks } from '../core/run-checks';
+import { runChecks, runChecksAsync } from '../core/run-checks';
 import type { ParseContext } from '../core/context';
 import { createRootContext } from '../core/context';
 import { registerValidatorAsync } from '../registry/index';
@@ -137,6 +137,31 @@ describe('runChecks() — guards against a sync check returning a Promise', () =
   });
 });
 
+describe('describeReceivedType() — every branch of the "received" label', () => {
+  it('labels undefined, Map, and Set distinctly from plain objects', async () => {
+    const { describeReceivedType } = await import('../core/types');
+    expect(describeReceivedType(undefined)).toBe('undefined');
+    expect(describeReceivedType(new Map())).toBe('map');
+    expect(describeReceivedType(new Set())).toBe('set');
+  });
+});
+
+describe('runChecksAsync() — criteriaMode "firstError" stops at the first failing async check', () => {
+  it('returns false after only the first of two failing async checks, not both', async () => {
+    const ctx = createRootContext('x', { criteriaMode: 'firstError' }) as ParseContext;
+    let secondCheckRan = false;
+    const checks = [
+      { code: 'first', validate: async () => false },
+      { code: 'second', validate: async () => { secondCheckRan = true; return false; } },
+    ];
+    const ok = await runChecksAsync(checks as any, 'x', ctx);
+    expect(ok).toBe(false);
+    expect(ctx.issues).toHaveLength(1);
+    expect(ctx.issues[0].code).toBe('first');
+    expect(secondCheckRan).toBe(false);
+  });
+});
+
 describe('Schema — parseAsync() rejects with ValiValidError on invalid async input', () => {
   it('throws ValiValidError (not just safeParseAsync resolving success:false)', async () => {
     registerValidatorAsync('coverageGapUnique', { asyncFn: async (v) => v !== 'taken' });
@@ -166,6 +191,12 @@ describe('Validators not yet wired to a public schema method — unit-tested dir
     expect(validateDateFormat('01-01-2026', DateFormat['YYYY-MM-DD'])).toBe(false);
   });
 
+  it('validateMinDate()/validateMaxDate() reject when the bound itself is an invalid Date', async () => {
+    const { validateMinDate, validateMaxDate } = await import('../validators/date');
+    expect(validateMinDate(new Date('2026-01-01'), new Date('not-a-date'))).toBe(false);
+    expect(validateMaxDate(new Date('2026-01-01'), new Date('not-a-date'))).toBe(false);
+  });
+
   it('validateTime() matches 24h and 12h time formats', async () => {
     const { validateTime } = await import('../validators/date');
     expect(validateTime('23:59')).toBe(true);
@@ -186,6 +217,18 @@ describe('Validators not yet wired to a public schema method — unit-tested dir
     expect(validateRequired([1])).toBe(true);
     expect(validateRequired(null)).toBe(false);
     expect(validateRequired({})).toBe(true);
+    expect(validateRequired(new File(['x'], 'a.txt'))).toBe(true);
+  });
+
+  it('validatePrecision() uses the raw value as-is when it is not a number', async () => {
+    const { validatePrecision } = await import('../validators/number');
+    expect(validatePrecision('1.23', 2)).toBe(true);
+    expect(validatePrecision('1.234', 2)).toBe(false);
+  });
+
+  it('validateArrayUnique() rejects non-array input directly', async () => {
+    const { validateArrayUnique } = await import('../validators/array');
+    expect(validateArrayUnique('not-an-array')).toBe(false);
   });
 
   it('validateMimeType() falls back to "" when given a value with no string .type', async () => {

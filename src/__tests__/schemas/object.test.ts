@@ -70,6 +70,14 @@ describe('ObjectSchema', () => {
     }
   });
 
+  it('a plain shape field being async: safeParseAsync() throws the guard error (regular field, not catchall)', async () => {
+    registerValidatorAsync('UniqueFieldHandle', { asyncFn: async (v) => v !== 'taken' });
+    const S = object({ name: string().check('UniqueFieldHandle') });
+    expect(S._hasAsync).toBe(true);
+    expect(() => S.safeParse({ name: 'taken' })).toThrow(/ParseAsync/i);
+    await expect(S.safeParseAsync({ name: 'taken' })).rejects.toThrow(/ParseAsync/i);
+  });
+
   it('.catchall() marks the schema async when the catchall schema is async (regression: setting it post-construction must update _hasAsync)', () => {
     registerValidatorAsync('UniqueCatchallHandle', { asyncFn: async (v) => v !== 'taken' });
     const S = object({ name: string() }).catchall(string().check('UniqueCatchallHandle'));
@@ -104,6 +112,15 @@ describe('ObjectSchema', () => {
   it('.passthrough() with no extra keys returns exactly the known fields', () => {
     const S = object({ name: string() }).passthrough();
     expect(S.safeParse({ name: 'Ana' })).toEqual({ success: true, data: { name: 'Ana' } });
+  });
+
+  it('.catchall() reports an issue when an extra key fails the catchall schema', () => {
+    const S = object({ name: string() }).catchall(number());
+    const result = S.safeParse({ name: 'Ana', extra: 'not-a-number' });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues.some((i) => i.path[0] === 'extra')).toBe(true);
+    }
   });
 
   it('.catchall() with no extra keys returns exactly the known fields', () => {

@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { union } from '../../schemas/union';
 import { string } from '../../schemas/string';
 import { number } from '../../schemas/number';
+import { registerValidatorAsync } from '../../registry/index';
 
 describe('UnionSchema', () => {
   it('passes if any branch passes (first match wins)', () => {
@@ -33,5 +34,12 @@ describe('UnionSchema', () => {
       expect(result.error.issues[0].code).toBe('union');
       expect(result.error.issues[0].unionErrors).toHaveLength(3);
     }
+  });
+
+  it('a member schema being async: safeParseAsync() throws the guard error instead of silently mishandling it', async () => {
+    registerValidatorAsync('UniqueUnionMemberHandle', { asyncFn: async (v: unknown) => v !== 'taken' });
+    const S = union([string().check('UniqueUnionMemberHandle'), number()]);
+    expect(S._hasAsync).toBe(true);
+    await expect(S.safeParseAsync('taken')).rejects.toThrow(/ParseAsync/i);
   });
 });

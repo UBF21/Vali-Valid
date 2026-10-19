@@ -51,7 +51,7 @@ describe('StringSchema', () => {
     ['ipv6', '::1', 'not-ipv6'],
     ['json', '{"a":1}', 'not json'],
     ['phone', '+14155552671', 'abc'],
-    ['creditCard', '4111111111111111', '1234'],
+    ['creditCard', '4532015112830366', '1234'],
     ['noHTML', 'plain text', '<b>bold</b>'],
     ['semVer', '1.2.3', 'v1'],
     ['base64', 'aGVsbG8=', 'not base64!'],
@@ -113,6 +113,17 @@ describe('StringSchema', () => {
   it('uuid() with an explicit version checks that version only', () => {
     expect(string().uuid(1).safeParse('123e4567-e89b-12d3-a456-426614174000').success).toBe(true);
     expect(string().uuid(1).safeParse('123e4567-e89b-42d3-a456-426614174000').success).toBe(false);
+  });
+
+  it('uuid() checks v3 and v5 explicitly', () => {
+    expect(string().uuid(3).safeParse('123e4567-e89b-32d3-a456-426614174000').success).toBe(true);
+    expect(string().uuid(3).safeParse('123e4567-e89b-42d3-a456-426614174000').success).toBe(false);
+    expect(string().uuid(5).safeParse('123e4567-e89b-52d3-a456-426614174000').success).toBe(true);
+    expect(string().uuid(5).safeParse('123e4567-e89b-42d3-a456-426614174000').success).toBe(false);
+  });
+
+  it('passwordStrength() rejects a string longer than 128 characters before running the regex', () => {
+    expect(string().passwordStrength().safeParse('Ab1!'.repeat(40)).success).toBe(false);
   });
 
   it('toUpperCase() mutator runs before checks', () => {

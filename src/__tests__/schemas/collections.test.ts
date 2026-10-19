@@ -21,10 +21,21 @@ describe('ArraySchema', () => {
   it('arrayMinLength()/arrayUnique() container-level checks', () => {
     expect(array(number()).arrayMinLength(2).safeParse([1]).success).toBe(false);
     expect(array(number()).arrayUnique().safeParse([1, 1]).success).toBe(false);
+    expect(array(number()).arrayUnique().safeParse([1, 2])).toEqual({ success: true, data: [1, 2] });
   });
 
   it('rejects non-arrays', () => {
     expect(array(string()).safeParse('nope').success).toBe(false);
+  });
+
+  it('criteriaMode "firstError" stops scanning items after the first failure', () => {
+    const S = array(string().minLength(2));
+    const result = S.safeParse(['ok', 'x', 'y'], { criteriaMode: 'firstError' });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues).toHaveLength(1);
+      expect(result.error.issues[0].path).toEqual([1]);
+    }
   });
 
   describe('Zod-familiarity aliases', () => {
@@ -74,10 +85,25 @@ describe('tuple/record/set/map', () => {
     expect(S.safeParse(input)).toEqual({ success: true, data: input });
   });
 
+  it('setSchema() rejects when any item fails the item schema', () => {
+    const S = setSchema(number());
+    expect(S.safeParse(new Set([1, 'bad' as unknown as number])).success).toBe(false);
+  });
+
   it('mapSchema() validates a Map of key/value', () => {
     const S = mapSchema(string(), number());
     const input = new Map([['a', 1]]);
     expect(S.safeParse(input)).toEqual({ success: true, data: input });
+  });
+
+  it('mapSchema() rejects when a value fails the value schema', () => {
+    const S = mapSchema(string(), number());
+    expect(S.safeParse(new Map([['a', 'not-a-number' as unknown as number]])).success).toBe(false);
+  });
+
+  it('mapSchema() rejects when a key fails the key schema', () => {
+    const S = mapSchema(number(), string());
+    expect(S.safeParse(new Map([['not-a-number' as unknown as number, 'x']])).success).toBe(false);
   });
 });
 

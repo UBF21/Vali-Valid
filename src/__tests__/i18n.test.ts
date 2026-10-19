@@ -292,6 +292,7 @@ describe('getMessage — every remaining object-param function key, all locales'
         ['invalid_discriminator', { key: 'type', options: ['a', 'b'] }, 'type'],
         ['fileMaxSize', { bytes: 100 }, '100'],
         ['fileMinSize', { bytes: 50 }, '50'],
+        ['invalid_type', { expected: 'string', received: 'number' }, 'number'],
     ];
 
     cases.forEach(([key, params, expected]) => {
@@ -350,15 +351,43 @@ describe('named-params message functions — direct invocation, all locales', ()
             expect(msg).toContain('50');
         });
 
+        it(`imageMinDimensions({ height }) interpolates only height when width is omitted — "${localeName}"`, () => {
+            const msg = table.imageMinDimensions({ width: undefined, height: 60 });
+            expect(msg).toContain('60');
+        });
+
+        it(`imageMinDimensions({}) with neither dimension falls back to a non-empty message — "${localeName}"`, () => {
+            const msg = table.imageMinDimensions({ width: undefined, height: undefined });
+            expect(typeof msg).toBe('string');
+            expect(msg.length).toBeGreaterThan(0);
+        });
+
         it(`imageMaxDimensions({ width, height }) interpolates both when both are set — "${localeName}"`, () => {
             const msg = table.imageMaxDimensions({ width: 70, height: 80 });
             expect(msg).toContain('70');
             expect(msg).toContain('80');
         });
 
+        it(`imageMaxDimensions({ width }) interpolates only width when height is omitted — "${localeName}"`, () => {
+            const msg = table.imageMaxDimensions({ width: 70, height: undefined });
+            expect(msg).toContain('70');
+        });
+
         it(`imageMaxDimensions({ height }) interpolates only height when width is omitted — "${localeName}"`, () => {
             const msg = table.imageMaxDimensions({ width: undefined, height: 80 });
             expect(msg).toContain('80');
+        });
+
+        it(`imageMaxDimensions({}) with neither dimension falls back to a non-empty message — "${localeName}"`, () => {
+            const msg = table.imageMaxDimensions({ width: undefined, height: undefined });
+            expect(typeof msg).toBe('string');
+            expect(msg.length).toBeGreaterThan(0);
+        });
+
+        it(`nativeEnum() with no options falls back to the generic message — "${localeName}"`, () => {
+            const msg = (table.nativeEnum as (p?: { options?: Array<string | number> }) => string)();
+            expect(typeof msg).toBe('string');
+            expect(msg.length).toBeGreaterThan(0);
         });
 
         it(`dateAfterField({ field }) interpolates the field name — "${localeName}"`, () => {

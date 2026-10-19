@@ -59,4 +59,32 @@ describe('default()/catch() wrappers', () => {
     expect(s.safeParse(3).success).toBe(false);
     expect(s.safeParse('nope')).toEqual({ success: true, data: 0 });
   });
+
+  it('default() propagates failure when the substituted default itself fails the inner schema', () => {
+    // The default value is deliberately the wrong type for TestNumber — unlike catch(), default()
+    // validates the substituted value through the inner schema's own checks.
+    const s = new TestNumber().default('not-a-number' as unknown as number);
+    expect(s.safeParse(undefined).success).toBe(false);
+    expect(s.safeParse(5)).toEqual({ success: true, data: 5 });
+  });
+
+  it('catch() accepts a fallback factory function, called lazily', () => {
+    let calls = 0;
+    const s = new TestNumber().catch(() => { calls++; return 8; });
+    expect(s.safeParse('nope')).toEqual({ success: true, data: 8 });
+    expect(s.safeParse(5)).toEqual({ success: true, data: 5 });
+    expect(calls).toBe(1); // only invoked when the inner parse actually failed
+  });
+
+  it('catch() uses the fallback when the inner schema succeeds structurally but a superRefine-style check still reports an issue', () => {
+    // Exercises catch()'s `subCtx.issues.length > 0` branch: the inner schema's own `_parse()`
+    // can report a 'valid' status while still having pushed an issue (e.g. via a transform fn
+    // that calls ctx.addIssue directly without returning ABORT) — catch() must still fall back.
+    const inner = new TestNumber().transform((v, ctx) => {
+      ctx.addIssue({ code: 'tooBig', message: 'too big' });
+      return v; // NOT the ABORT sentinel — the transform itself "succeeds"
+    });
+    const s = inner.catch(-1);
+    expect(s.safeParse(5)).toEqual({ success: true, data: -1 });
+  });
 });
