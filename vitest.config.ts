@@ -1,8 +1,12 @@
-import { coverageConfigDefaults, defineConfig } from 'vitest/config';
+import { coverageConfigDefaults, configDefaults, defineConfig } from 'vitest/config';
 
 export default defineConfig({
     test: {
         globals: true,
+        // Default excludes don't know about nested git worktrees (e.g. .worktrees/<branch>/),
+        // which live inside this repo's root — without this, running tests from the main
+        // checkout also discovers and double-runs every test file inside any active worktree.
+        exclude: [...configDefaults.exclude, '**/.worktrees/**'],
         coverage: {
             provider: 'v8',
             reporter: ['text', 'lcov'],
