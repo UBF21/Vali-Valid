@@ -29,15 +29,39 @@ export class LazySchema<S extends Schema<any, any>> extends Schema<S['_output'],
     let result: ParseResult<S['_output']> | Promise<ParseResult<S['_output']>>;
     try {
       result = resolved._parse(input, ctx);
-    } finally {
+    } catch (e) {
       ctx.depth--;
+      throw e;
     }
     if (result instanceof Promise) {
-      throw new Error('[vali-valid] Async lazy schema in a sync parse — use parseAsync().');
+      // Unlike the sync branch below, `depth` must NOT drop back here — the recursive work this
+      // level represents is still outstanding until the Promise settles. Decrementing eagerly
+      // (the old `finally`'s behavior) would under-count true recursion depth for any sibling
+      // `lazy()` call made in a later synchronous tick of the same async chain while this branch
+      // is still "in flight". Decrement only once settled, via `onSettled`/`onRejected` below.
+      return result.then(
+        (r) => this.onResolved(r, ctx),
+        (e) => this.onRejected(e, ctx),
+      ) as unknown as ParseResult<S['_output']>;
     }
-    if (result.status === 'invalid') return result as ParseResult<S['_output']>;
+    ctx.depth--;
+    return this.onSettled(result, ctx);
+  }
+
+  private onResolved(result: ParseResult<S['_output']>, ctx: ParseContext): ParseResult<S['_output']> {
+    ctx.depth--;
+    return this.onSettled(result, ctx);
+  }
+
+  private onSettled(result: ParseResult<S['_output']>, ctx: ParseContext): ParseResult<S['_output']> {
+    if (result.status === 'invalid') return result;
     // See post-ship audit fix 1 — this wrapper's own `.refine()`/`.superRefine()` must run too.
     return this.runOwnChecks(result.value, ctx) as unknown as ParseResult<S['_output']>;
+  }
+
+  private onRejected(e: unknown, ctx: ParseContext): never {
+    ctx.depth--;
+    throw e;
   }
 }
 

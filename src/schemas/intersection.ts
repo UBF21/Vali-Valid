@@ -23,12 +23,41 @@ export function createIntersectionSchema(SchemaClass: typeof SchemaBase) {
       (this as any)._hasAsyncFlag = a._hasAsync || b._hasAsync;
     }
 
+    // `a` and `b` both parse against the SAME shared `ctx` (unlike union's isolated sub-contexts)
+    // — both push/pop `ctx.path` segments internally as they validate. So `b._parse()` must never
+    // start until `a`'s `_parse()` — sync or async — has FULLY settled, same sequential-never-
+    // parallel reasoning as Phase A's container fix (`ctx.path` is a single mutable stack). The
+    // sync fast path below (both `a` and `b` sync) is unchanged from before this fix.
     _parse(input: unknown, ctx: ParseContext): ParseResult<A['_output'] & B['_output']> {
       const rA = this.a._parse(input, ctx);
-      const rB = this.b._parse(input, ctx);
-      if (rA instanceof Promise || rB instanceof Promise) {
-        throw new Error('[vali-valid] Async member in a sync intersection parse — use parseAsync().');
+      if (rA instanceof Promise) {
+        return rA.then((settledA) => this.finishWithB(settledA, input, ctx)) as unknown as ParseResult<A['_output'] & B['_output']>;
       }
+      return this.finishWithB(rA, input, ctx) as ParseResult<A['_output'] & B['_output']>;
+    }
+
+    // Only ever called once `a`'s result (sync or awaited) is in hand — `this.b._parse()` is
+    // invoked here, never before this point, which is what guarantees `b` never overlaps `a`.
+    // Public (not private) — rollup-plugin-dts inlines this class as an anonymous class expression
+    // when bundling multiple entries, and TS4094 forbids private/protected members on class
+    // expressions; see `core/schema.ts`'s `_checks`/`_metaInfo` for the same root cause.
+    finishWithB(
+      rA: ParseResult<A['_output']>,
+      input: unknown,
+      ctx: ParseContext,
+    ): ParseResult<A['_output'] & B['_output']> | Promise<ParseResult<A['_output'] & B['_output']>> {
+      const rB = this.b._parse(input, ctx);
+      if (rB instanceof Promise) {
+        return rB.then((settledB) => this.mergeAndCheck(rA, settledB, ctx)) as unknown as Promise<ParseResult<A['_output'] & B['_output']>>;
+      }
+      return this.mergeAndCheck(rA, rB, ctx);
+    }
+
+    mergeAndCheck(
+      rA: ParseResult<A['_output']>,
+      rB: ParseResult<B['_output']>,
+      ctx: ParseContext,
+    ): ParseResult<A['_output'] & B['_output']> {
       if (rA.status === 'invalid' || rB.status === 'invalid') return INVALID as ParseResult<A['_output'] & B['_output']>;
       const merged = mergeValues(rA.value, rB.value);
       // See post-ship audit fix 1 — IntersectionSchema's own `.refine()`/`.superRefine()` must

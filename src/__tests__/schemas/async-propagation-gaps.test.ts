@@ -41,22 +41,44 @@ describe('TupleSchema — async rest-item propagation', () => {
   });
 });
 
-describe('IntersectionSchema — async member propagation guard', () => {
-  it('throws the guard error via safeParseAsync() when either member is async', async () => {
+// Phase B fix: IntersectionSchema and LazySchema now correctly AWAIT a Promise-returning
+// member/resolved-schema via `.safeParseAsync()`/`.parseAsync()` instead of throwing the guard
+// error — same treatment as Phase A gave array/tuple above. The guard only remains for the true
+// sync entry points (`.parse()`/`.safeParse()`), which already short-circuit on `_hasAsync` before
+// `_parse()` is ever reached. Updated in place (not left asserting the old buggy behavior) since
+// these blocks exist specifically to pin down this exact code path.
+describe('IntersectionSchema — async member propagation', () => {
+  it('safeParseAsync() awaits an async member correctly', async () => {
     registerValidatorAsync('AsyncGapIntersection', { asyncFn: async (v: unknown) => true });
     const a = object({ name: string() });
     const b = object({ age: number() }).check('AsyncGapIntersection');
     const S = intersection(a, b);
     expect(S._hasAsync).toBe(true);
-    await expect(S.safeParseAsync({ name: 'Ana', age: 1 })).rejects.toThrow(/ParseAsync/i);
+    expect(() => S.safeParse({ name: 'Ana', age: 1 })).toThrow(/ParseAsync/i);
+    await expect(S.safeParseAsync({ name: 'Ana', age: 1 })).resolves.toEqual({
+      success: true,
+      data: { name: 'Ana', age: 1 },
+    });
+  });
+
+  it('safeParseAsync() resolves {success: false} when the async member check fails', async () => {
+    registerValidatorAsync('AsyncGapIntersectionFail', { asyncFn: async () => false });
+    const a = object({ name: string() });
+    const b = object({ age: number() }).check('AsyncGapIntersectionFail');
+    const S = intersection(a, b);
+    const result = await S.safeParseAsync({ name: 'Ana', age: 1 });
+    expect(result.success).toBe(false);
   });
 });
 
-describe('LazySchema — async resolved-schema propagation guard', () => {
-  it('throws the guard error via safeParseAsync() when the resolved schema is async', async () => {
+describe('LazySchema — async resolved-schema propagation', () => {
+  it('safeParseAsync() awaits the resolved async schema correctly', async () => {
     registerValidatorAsync('AsyncGapLazy', { asyncFn: async (v: unknown) => v !== 'taken' });
     const S = lazy<any>(() => string().check('AsyncGapLazy'));
-    await expect(S.safeParseAsync('free')).rejects.toThrow(/ParseAsync/i);
+    expect(() => S.safeParse('free')).toThrow(/ParseAsync/i);
+    await expect(S.safeParseAsync('free')).resolves.toEqual({ success: true, data: 'free' });
+    const result = await S.safeParseAsync('taken');
+    expect(result.success).toBe(false);
   });
 });
 
