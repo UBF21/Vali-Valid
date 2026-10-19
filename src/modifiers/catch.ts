@@ -22,17 +22,30 @@ export function createCatchSchema(SchemaClass: typeof SchemaBase) {
       // catch() isolates failures into its own sub-context so inner issues never
       // leak into the parent's issue list — only the fallback (or success) does.
       const subCtx = createRootContext(input);
-      const resolveFallback = (): any => {
-        const value = typeof this.fallback === 'function' ? (this.fallback as () => S['_output'])() : this.fallback;
-        return valid(value);
+      // BUG FIX (round-3 stress test): a `fallback` factory function may itself be `async` (it
+      // is a reasonable thing to try — e.g. resolving the fallback from a cache/default-config
+      // lookup). Previously this wrapped whatever the factory returned in `valid(...)`
+      // unconditionally, so an async factory's return value (an unresolved `Promise`, not the
+      // string/number/etc. it resolves to) leaked straight through as the "valid" data — a
+      // silent wrong-type success, not a clean error. Detecting `instanceof Promise` and
+      // awaiting it mirrors the same convention used for every other user callback in this
+      // codebase (transform.ts, default.ts's inner value, etc.).
+      const resolveFallback = (): ParseResult<any> | Promise<ParseResult<any>> => {
+        const value: unknown = typeof this.fallback === 'function' ? (this.fallback as () => S['_output'])() : this.fallback;
+        return value instanceof Promise ? value.then((resolved: unknown) => valid(resolved)) : valid(value);
+      };
+      const finish = (outcome: ParseResult<any>) => (this as any).runOwnChecks((outcome as any).value, ctx);
+      const applyFallback = (): ParseResult<any> | Promise<ParseResult<any>> => {
+        const fb = resolveFallback();
+        return fb instanceof Promise ? fb.then(finish) : finish(fb);
       };
       // The inner schema's `_parse()` may return a Promise (async checks) — see post-ship audit
       // fix 4. Reading `result.status` on an unresolved Promise is always falsy, so this must
       // branch on `result instanceof Promise` BEFORE deciding fallback-vs-passthrough.
       const result = this.inner._parse(input, subCtx);
       const decide = (r: ParseResult<any>) => {
-        const outcome = r.status === 'invalid' || subCtx.issues.length > 0 ? resolveFallback() : r;
-        return (this as any).runOwnChecks((outcome as any).value, ctx);
+        if (r.status === 'invalid' || subCtx.issues.length > 0) return applyFallback();
+        return finish(r);
       };
       // Root-cause fix (round-2 stress test, Part C): a rejected inner Promise (e.g. an async
       // `.check()`/`superRefine()` that THROWS rather than reporting a normal `invalid` status —
@@ -41,7 +54,7 @@ export function createCatchSchema(SchemaClass: typeof SchemaBase) {
       // reason, `fallback` is substituted"). `.then(decide, onRejected)`'s second arg treats a
       // rejection the same as a structural `invalid` result: substitute the fallback instead of
       // letting the rejection escape.
-      const onRejected = () => (this as any).runOwnChecks((resolveFallback() as any).value, ctx);
+      const onRejected = () => applyFallback();
       return result instanceof Promise ? result.then(decide, onRejected) : decide(result);
     }
   };
