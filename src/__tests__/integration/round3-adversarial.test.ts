@@ -532,3 +532,45 @@ describe('Part 2.7 — record() with async checks on values, revisited from a ne
     }
   });
 });
+
+describe('BUG FIX regression: boolean()/bigint()/date() missing the _hasAsync -> runChecksAsync branch', () => {
+  // string()/number() already had this branch; boolean()/bigint()/date() didn't, so
+  // .refine(async fn) on these 3 types threw an uncaught "Async check reached the sync
+  // runChecks()" error from safeParseAsync() itself instead of resolving {success:false} —
+  // found during round-4 review of the round-3 fix. Fixed by mirroring number.ts's branch.
+  it('boolean(): an async refine() that fails resolves {success:false} via safeParseAsync(), not an uncaught throw', async () => {
+    const Schema = vv.boolean().refine(async (v) => v === true);
+    const result = await Schema.safeParseAsync(false);
+    expect(result.success).toBe(false);
+  });
+
+  it('boolean(): an async refine() that passes resolves {success:true}', async () => {
+    const Schema = vv.boolean().refine(async (v) => v === true);
+    const result = await Schema.safeParseAsync(true);
+    expect(result.success).toBe(true);
+  });
+
+  it('bigint(): an async refine() that fails resolves {success:false} via safeParseAsync()', async () => {
+    const Schema = vv.bigint().refine(async (v) => v > BigInt(0));
+    const result = await Schema.safeParseAsync(BigInt(-5));
+    expect(result.success).toBe(false);
+  });
+
+  it('date(): an async refine() that fails resolves {success:false} via safeParseAsync()', async () => {
+    const Schema = vv.date().refine(async (v) => v.getFullYear() >= 2000);
+    const result = await Schema.safeParseAsync(new Date('1990-01-01'));
+    expect(result.success).toBe(false);
+  });
+
+  it('all three correctly flag _hasAsync and reject the true sync entry points', () => {
+    const BoolSchema = vv.boolean().refine(async (v) => v === true);
+    const BigIntSchema = vv.bigint().refine(async (v) => v > BigInt(0));
+    const DateSchema = vv.date().refine(async (v) => v.getFullYear() >= 2000);
+    expect((BoolSchema as any)._hasAsync).toBe(true);
+    expect((BigIntSchema as any)._hasAsync).toBe(true);
+    expect((DateSchema as any)._hasAsync).toBe(true);
+    expect(() => BoolSchema.safeParse(true)).toThrow(/parseAsync/i);
+    expect(() => BigIntSchema.safeParse(BigInt(5))).toThrow(/parseAsync/i);
+    expect(() => DateSchema.safeParse(new Date())).toThrow(/parseAsync/i);
+  });
+});
