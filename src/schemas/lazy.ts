@@ -24,7 +24,20 @@ export class LazySchema<S extends Schema<any, any>> extends Schema<S['_output'],
       return INVALID as ParseResult<S['_output']>;
     }
     const resolved = this.getter();
-    this._hasAsyncFlag = resolved._hasAsync;
+    // BUG FIX (round-4 stress test): must OR in the resolved target's async-ness, never overwrite
+    // outright. `_hasAsyncFlag` can already be `true` here because of a `.refine(async fn)`/
+    // `.superRefine(async fn)`/`.check()` registered directly on THIS lazy wrapper (not on
+    // `resolved`) — those set the flag at registration time, before any `_parse()` call. Since the
+    // getter can only be resolved (and `resolved._hasAsync` discovered) once `_parse()` actually
+    // runs, every `_parse()` call used to stomp over whatever the wrapper's own checks had already
+    // set, with `resolved._hasAsync`. If `resolved` has no async checks, that silently flips a
+    // true flag back to `false` — permanently, since `_hasAsyncFlag` lives on the schema instance,
+    // not a per-call scope. A later `.parse()` on the SAME (commonly reused) schema instance would
+    // then skip the "This schema has async rules; use parseAsync() instead." guard in
+    // `Schema.parse()`/`safeParse()`, only to be caught downstream by the generic "Async result
+    // from a sync parse" guard instead — confusing, and a correctness regression in `_hasAsync`
+    // bookkeeping either way.
+    this._hasAsyncFlag = this._hasAsyncFlag || resolved._hasAsync;
     ctx.depth++;
     let result: ParseResult<S['_output']> | Promise<ParseResult<S['_output']>>;
     try {
