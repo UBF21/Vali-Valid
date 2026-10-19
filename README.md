@@ -169,10 +169,10 @@ Because reading a file's bytes is inherently async on the web platform, the dime
 checks (`.minDimensions()`, `.maxDimensions()`, `.dimensions()`, `.aspectRatio()`) only run under
 `.parseAsync()`/`.safeParseAsync()`, while `.maxSize()`, `.minSize()`, and `.mimeType()` only read
 `size`/`type` and work with plain sync `.parse()`/`.safeParse()` too — you can mix sync and async
-checks on the same `vv.image()` schema freely when it's validated standalone. **Nested async checks
-inside containers aren't supported yet**, though: `vv.object()`/`vv.array()` throw if any nested
-field has an async check, so a `vv.image()` with dimension checks must be validated on its own
-(as above), not as a property inside `vv.object()`.
+checks on the same `vv.image()` schema freely when it's validated standalone. A `vv.image()` with
+dimension checks ALSO works nested inside `vv.object()`/`vv.array()`/etc. — every container schema
+awaits nested async fields correctly under `.parseAsync()`/`.safeParseAsync()`; only the true sync
+entry points (`.parse()`/`.safeParse()`) throw, guiding you to the async variant.
 
 ### Cross-field date checks
 
