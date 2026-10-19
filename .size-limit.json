@@ -9,12 +9,12 @@
     "name": "object + a few primitives (typical DTO)",
     "path": "dist/esm/index.mjs",
     "import": "{ object, string, number, boolean }",
-    "limit": "11.9 KB"
+    "limit": "12.2 KB"
   },
   {
     "name": "full vv namespace (worst case)",
     "path": "dist/esm/index.mjs",
     "import": "{ vv }",
-    "limit": "14.5 KB"
+    "limit": "15.2 KB"
   }
 ]

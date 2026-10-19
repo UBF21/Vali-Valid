@@ -70,12 +70,18 @@ describe('ObjectSchema', () => {
     }
   });
 
-  it('a plain shape field being async: safeParseAsync() throws the guard error (regular field, not catchall)', async () => {
+  it('a plain shape field being async: safeParse() still throws early, safeParseAsync() correctly awaits it (Phase A fix)', async () => {
     registerValidatorAsync('UniqueFieldHandle', { asyncFn: async (v) => v !== 'taken' });
     const S = object({ name: string().check('UniqueFieldHandle') });
     expect(S._hasAsync).toBe(true);
     expect(() => S.safeParse({ name: 'taken' })).toThrow(/ParseAsync/i);
-    await expect(S.safeParseAsync({ name: 'taken' })).rejects.toThrow(/ParseAsync/i);
+    // Phase A fix: `safeParseAsync()` is exactly the API meant to handle a nested async check —
+    // it now awaits it correctly instead of throwing the sync-guard error.
+    const result = await S.safeParseAsync({ name: 'taken' });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues[0].path).toEqual(['name']);
+    }
   });
 
   it('.catchall() marks the schema async when the catchall schema is async (regression: setting it post-construction must update _hasAsync)', () => {
@@ -85,18 +91,21 @@ describe('ObjectSchema', () => {
     expect(() => S.safeParse({ name: 'Ana', extra: 'taken' })).toThrow(/ParseAsync/i);
   });
 
-  it('.catchall() with an async catchall schema: safeParseAsync() throws the clear guard error instead of silently dropping the unvalidated key (regression — macrotask-based async validator, not an immediately-resolved microtask)', async () => {
+  it('.catchall() with an async catchall schema: safeParseAsync() correctly awaits it, even with a macrotask-based async validator (Phase A fix)', async () => {
     registerValidatorAsync('MacrotaskCatchallHandle', {
       asyncFn: (v: unknown) => new Promise<boolean>((resolve) => setTimeout(() => resolve(v !== 'taken'), 10)),
     });
     const S = object({ name: string() }).catchall(string().check('MacrotaskCatchallHandle'));
-    // Bypasses the top-level `_hasAsync` pre-check that `.safeParse()` hits (that check never
-    // reaches `_parse()` at all) — `.safeParseAsync()` calls `_parse()` directly, which is the
-    // only path that actually reaches the catchall loop's own `instanceof Promise` guard.
-    await expect(S.safeParseAsync({ name: 'Ana', extra: 'taken' })).rejects.toThrow(/ParseAsync/i);
-    // Before the fix this silently resolved to { success: true, data: { name: 'Ana' } } with
-    // `extra` dropped and never actually validated — the exact silent-corruption bug class
-    // fix 2 was meant to eliminate everywhere.
+    // Phase A fix: the catchall loop's `instanceof Promise` branch now awaits the macrotask-based
+    // async validator correctly (sequentially, see object.ts's `applyCatchallAsync()`) instead of
+    // throwing the sync-guard error — `extra` is genuinely validated, not silently dropped.
+    const result = await S.safeParseAsync({ name: 'Ana', extra: 'taken' });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues[0].path).toEqual(['extra']);
+    }
+    const passing = await S.safeParseAsync({ name: 'Ana', extra: 'free' });
+    expect(passing).toEqual({ success: true, data: { name: 'Ana', extra: 'free' } });
   });
 
   // Perf-fix baseline (post-ship audit): ObjectSchema._parse() skips unknown-key bookkeeping

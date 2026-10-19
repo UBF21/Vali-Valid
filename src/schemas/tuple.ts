@@ -16,6 +16,10 @@ export class TupleSchema<Items extends readonly AnySchema[]> extends Schema<Infe
     this._hasAsyncFlag = items.some((i) => i._hasAsync) || (rest?._hasAsync ?? false);
   }
 
+  private schemaForIndex(i: number): AnySchema {
+    return i < this.items.length ? this.items[i] : this.rest!;
+  }
+
   _parse(input: unknown, ctx: ParseContext): ParseResult<InferTuple<Items>> {
     if (!Array.isArray(input)) {
       ctx.addIssue({ code: 'invalid_type', params: { expected: 'tuple', received: describeReceivedType(input) } });
@@ -27,17 +31,43 @@ export class TupleSchema<Items extends readonly AnySchema[]> extends Schema<Infe
     }
     const output: unknown[] = [];
     let anyInvalid = false;
-    for (let i = 0; i < this.items.length; i++) {
-      const r = withPathSegment(ctx, i, () => this.items[i]._parse(input[i], ctx));
-      if (r instanceof Promise) throw new Error('[vali-valid] Async item in a sync tuple parse — use parseAsync().');
+    const total = this.rest ? input.length : this.items.length;
+    for (let i = 0; i < total; i++) {
+      const r = withPathSegment(ctx, i, () => this.schemaForIndex(i)._parse(input[i], ctx)) as ParseResult<unknown> | Promise<ParseResult<unknown>>;
+      // By the time `_parse()` is reached with a Promise-returning position, the caller is
+      // guaranteed to be `.parseAsync()`/`.safeParseAsync()` — see object.ts's `_parse()` comment
+      // for the full rationale (same reasoning applies to every container schema).
+      if (r instanceof Promise) {
+        return this.finishItemsAsync({ input, total, startIdx: i, pendingFirst: r, output, anyInvalid }, ctx) as unknown as ParseResult<InferTuple<Items>>;
+      }
       if (r.status === 'invalid') anyInvalid = true; else output.push(r.value);
     }
-    if (this.rest) {
-      for (let i = this.items.length; i < input.length; i++) {
-        const r = withPathSegment(ctx, i, () => this.rest!._parse(input[i], ctx));
-        if (r instanceof Promise) throw new Error('[vali-valid] Async item in a sync tuple parse — use parseAsync().');
-        if (r.status === 'invalid') anyInvalid = true; else output.push(r.value);
+    if (anyInvalid) return INVALID;
+    return this.runOwnChecks(output as InferTuple<Items>, ctx) as ParseResult<InferTuple<Items>>;
+  }
+
+  /**
+   * Async continuation of the position loop, entered the moment a position's `_parse()` returns a
+   * Promise. Processes the remaining positions (fixed items, then rest items) SEQUENTIALLY (not
+   * `Promise.all`) — see array.ts's `finishItemsAsync()` for why sequential awaiting (re-pushing/
+   * popping `ctx.path` around each individual `await`) is required for correct per-position paths.
+   */
+  private async finishItemsAsync(
+    state: { input: unknown[]; total: number; startIdx: number; pendingFirst: Promise<ParseResult<unknown>>; output: unknown[]; anyInvalid: boolean },
+    ctx: ParseContext,
+  ): Promise<ParseResult<InferTuple<Items>>> {
+    const { input, total, startIdx, pendingFirst, output } = state;
+    let anyInvalid = state.anyInvalid;
+    for (let i = startIdx; i < total; i++) {
+      ctx.path.push(i);
+      let r: ParseResult<unknown>;
+      try {
+        const raw = i === startIdx ? pendingFirst : this.schemaForIndex(i)._parse(input[i], ctx);
+        r = raw instanceof Promise ? await raw : raw;
+      } finally {
+        ctx.path.pop();
       }
+      if (r.status === 'invalid') anyInvalid = true; else output.push(r.value);
     }
     if (anyInvalid) return INVALID;
     return this.runOwnChecks(output as InferTuple<Items>, ctx) as ParseResult<InferTuple<Items>>;

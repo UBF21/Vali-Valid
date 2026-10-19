@@ -18,18 +18,61 @@ export class MapSchema<K extends AnySchema, V extends AnySchema> extends Schema<
       ctx.addIssue({ code: 'invalid_type', params: { expected: 'map', received: describeReceivedType(input) } });
       return INVALID;
     }
+    const entries = Array.from(input.entries());
     const output = new Map<K['_output'], V['_output']>();
     let anyInvalid = false;
-    let i = 0;
-    for (const [k, v] of input) {
-      const keyResult = withPathSegment(ctx, i, () => this.keySchema._parse(k, ctx));
-      const valResult = withPathSegment(ctx, i, () => this.valueSchema._parse(v, ctx));
+    for (let i = 0; i < entries.length; i++) {
+      const [k, v] = entries[i];
+      const keyResult = withPathSegment(ctx, i, () => this.keySchema._parse(k, ctx)) as ParseResult<unknown> | Promise<ParseResult<unknown>>;
+      const valResult = withPathSegment(ctx, i, () => this.valueSchema._parse(v, ctx)) as ParseResult<unknown> | Promise<ParseResult<unknown>>;
+      // By the time `_parse()` is reached with a Promise-returning entry, the caller is
+      // guaranteed to be `.parseAsync()`/`.safeParseAsync()` — see object.ts's `_parse()`
+      // comment for the full rationale (same reasoning applies to every container schema).
       if (keyResult instanceof Promise || valResult instanceof Promise) {
-        throw new Error('[vali-valid] Async entry in a sync map parse — use parseAsync().');
+        return this.finishEntriesAsync({ entries, startIdx: i, pendingKeyFirst: keyResult, pendingValFirst: valResult, output, anyInvalid }, ctx) as unknown as ParseResult<Map<K['_output'], V['_output']>>;
       }
       if (keyResult.status === 'invalid' || valResult.status === 'invalid') anyInvalid = true;
-      else output.set(keyResult.value, valResult.value);
-      i++;
+      else output.set(keyResult.value as K['_output'], valResult.value as V['_output']);
+    }
+    if (anyInvalid) return INVALID;
+    return this.runOwnChecks(output, ctx) as ParseResult<Map<K['_output'], V['_output']>>;
+  }
+
+  /**
+   * Async continuation of the entry loop, entered the moment a key's or value's `_parse()`
+   * returns a Promise. Processes the remaining entries SEQUENTIALLY (not `Promise.all`) — see
+   * array.ts's `finishItemsAsync()` for why sequential awaiting (re-pushing/popping `ctx.path`
+   * around each individual `await`) is required for correct per-entry paths. Key and value for
+   * the same entry share one path segment (matching the original sync loop's path semantics).
+   */
+  private async finishEntriesAsync(
+    state: {
+      entries: [unknown, unknown][];
+      startIdx: number;
+      pendingKeyFirst: ParseResult<unknown> | Promise<ParseResult<unknown>>;
+      pendingValFirst: ParseResult<unknown> | Promise<ParseResult<unknown>>;
+      output: Map<K['_output'], V['_output']>;
+      anyInvalid: boolean;
+    },
+    ctx: ParseContext,
+  ): Promise<ParseResult<Map<K['_output'], V['_output']>>> {
+    const { entries, startIdx, pendingKeyFirst, pendingValFirst, output } = state;
+    let anyInvalid = state.anyInvalid;
+    for (let i = startIdx; i < entries.length; i++) {
+      const [k, v] = entries[i];
+      ctx.path.push(i);
+      let keyResult: ParseResult<unknown>;
+      let valResult: ParseResult<unknown>;
+      try {
+        const rawKey = i === startIdx ? pendingKeyFirst : this.keySchema._parse(k, ctx);
+        keyResult = rawKey instanceof Promise ? await rawKey : rawKey;
+        const rawVal = i === startIdx ? pendingValFirst : this.valueSchema._parse(v, ctx);
+        valResult = rawVal instanceof Promise ? await rawVal : rawVal;
+      } finally {
+        ctx.path.pop();
+      }
+      if (keyResult.status === 'invalid' || valResult.status === 'invalid') anyInvalid = true;
+      else output.set(keyResult.value as K['_output'], valResult.value as V['_output']);
     }
     if (anyInvalid) return INVALID;
     return this.runOwnChecks(output, ctx) as ParseResult<Map<K['_output'], V['_output']>>;

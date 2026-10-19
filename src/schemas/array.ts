@@ -17,6 +17,9 @@ export function createArraySchema(SchemaClass: typeof SchemaBase) {
       (this as any)._hasAsyncFlag = item._hasAsync;
     }
 
+    // See src/schemas/string.ts's `_parse()` comment for why a Promise can legitimately flow
+    // through this sync-declared return type — cast at each return site, same convention as
+    // every other schema in the codebase.
     _parse(input: unknown, ctx: ParseContext): ParseResult<T['_output'][]> {
       if (!Array.isArray(input)) {
         ctx.addIssue({ code: 'invalid_type', params: { expected: 'array', received: describeReceivedType(input) } });
@@ -25,15 +28,54 @@ export function createArraySchema(SchemaClass: typeof SchemaBase) {
       const output: T['_output'][] = [];
       let anyInvalid = false;
       for (let i = 0; i < input.length; i++) {
-        const result = withPathSegment(ctx, i, () => this.item._parse(input[i], ctx));
-        if (result instanceof Promise) throw new Error('[vali-valid] Async item in a sync array parse — use parseAsync().');
+        const result = withPathSegment(ctx, i, () => this.item._parse(input[i], ctx)) as ParseResult<unknown> | Promise<ParseResult<unknown>>;
+        // By the time `_parse()` is reached with a Promise-returning item, the caller is
+        // guaranteed to be `.parseAsync()`/`.safeParseAsync()` — see object.ts's `_parse()`
+        // comment for the full rationale (same reasoning applies to every container schema).
+        if (result instanceof Promise) {
+          return this.finishItemsAsync({ input, startIdx: i, pendingFirst: result, output, anyInvalid }, ctx) as unknown as ParseResult<T['_output'][]>;
+        }
         if (result.status === 'invalid') { anyInvalid = true; if (ctx.criteriaMode === 'firstError') break; }
-        else output.push(result.value);
+        else output.push(result.value as T['_output']);
       }
       if (anyInvalid) return INVALID;
       // Runs `.refine()`/`.superRefine()`/`.check()` via the shared base helper instead of a
       // hand-rolled loop — honors `criteriaMode: 'firstError'` and supports async checks (see
       // post-ship audit fix 1).
+      return (this as any).runOwnChecks(output, ctx);
+    }
+
+    /**
+     * Async continuation of the item loop, entered the moment an item's `_parse()` returns a
+     * Promise. Processes the remaining items SEQUENTIALLY (not `Promise.all`) — `ctx.path` is a
+     * single mutable stack shared by the whole parse call, and `withPathSegment()` pops an item's
+     * path segment synchronously right after the (possibly still-pending) call returns, not after
+     * it settles. Awaiting items one at a time, re-pushing/popping the segment around each
+     * individual `await`, keeps `ctx.addIssue()` reporting the correct index for async failures.
+     *
+     * Not `private` — this class is returned as an anonymous class expression from the factory
+     * above, and TS4094 forbids `private`/`protected` members on class expressions once
+     * rollup-plugin-dts inlines it (same constraint noted throughout `core/schema.ts`).
+     */
+    async finishItemsAsync(
+      state: { input: unknown[]; startIdx: number; pendingFirst: Promise<ParseResult<unknown>>; output: T['_output'][]; anyInvalid: boolean },
+      ctx: ParseContext,
+    ): Promise<ParseResult<T['_output'][]>> {
+      const { input, startIdx, pendingFirst, output } = state;
+      let anyInvalid = state.anyInvalid;
+      for (let i = startIdx; i < input.length; i++) {
+        ctx.path.push(i);
+        let result: ParseResult<unknown>;
+        try {
+          const raw = i === startIdx ? pendingFirst : this.item._parse(input[i], ctx);
+          result = raw instanceof Promise ? await raw : raw;
+        } finally {
+          ctx.path.pop();
+        }
+        if (result.status === 'invalid') { anyInvalid = true; if (ctx.criteriaMode === 'firstError') break; }
+        else output.push(result.value as T['_output']);
+      }
+      if (anyInvalid) return INVALID;
       return (this as any).runOwnChecks(output, ctx);
     }
 

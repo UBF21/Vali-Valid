@@ -10,27 +10,34 @@ import { intersection } from '../../core/schema';
 import { lazy } from '../../schemas/lazy';
 import { registerValidatorAsync } from '../../registry/index';
 
-// Same "silent-corruption guard" pattern already proven in collections.test.ts for
-// tuple/record/set/map/object: a sync-declared container `_parse()` that calls a member's
-// `_parse()` synchronously must detect when that member actually returned a Promise (because
-// its own `.check()` is async) and throw a clear guard error — `.safeParse()` never even reaches
-// this check (it throws earlier on `_hasAsync`), so `.safeParseAsync()` is the only entry point
-// that exercises it.
-describe('ArraySchema — async item propagation guard', () => {
-  it('throws the guard error via safeParseAsync() when an item schema is async', async () => {
+// Phase A fix: ArraySchema and TupleSchema now correctly AWAIT a Promise-returning member via
+// `.safeParseAsync()`/`.parseAsync()` instead of throwing the guard error — that guard only
+// remains for the true sync entry points (`.parse()`/`.safeParse()`), which already short-circuit
+// on `_hasAsync` before `_parse()` is ever reached. See src/__tests__/schemas/
+// nested-async-containers.test.ts for the full coverage of this fix across all 6 container
+// schemas; these two blocks are updated in place (not left asserting the old buggy behavior)
+// since they exist specifically to pin down this exact code path.
+describe('ArraySchema — async item propagation', () => {
+  it('safeParseAsync() awaits an async item schema correctly', async () => {
     registerValidatorAsync('AsyncGapArrayItem', { asyncFn: async (v: unknown) => v !== 'taken' });
     const S = array(string().check('AsyncGapArrayItem'));
     expect(S._hasAsync).toBe(true);
-    await expect(S.safeParseAsync(['free'])).rejects.toThrow(/ParseAsync/i);
+    expect(() => S.safeParse(['free'])).toThrow(/ParseAsync/i);
+    await expect(S.safeParseAsync(['free'])).resolves.toEqual({ success: true, data: ['free'] });
+    const result = await S.safeParseAsync(['taken']);
+    expect(result.success).toBe(false);
   });
 });
 
-describe('TupleSchema — async rest-item propagation guard', () => {
-  it('throws the guard error via safeParseAsync() when the rest schema is async', async () => {
+describe('TupleSchema — async rest-item propagation', () => {
+  it('safeParseAsync() awaits an async rest schema correctly', async () => {
     registerValidatorAsync('AsyncGapTupleRest', { asyncFn: async (v: unknown) => (v as number) > 0 });
     const S = tuple([string()], number().check('AsyncGapTupleRest'));
     expect(S._hasAsync).toBe(true);
-    await expect(S.safeParseAsync(['x', 1, 2])).rejects.toThrow(/ParseAsync/i);
+    expect(() => S.safeParse(['x', 1, 2])).toThrow(/ParseAsync/i);
+    await expect(S.safeParseAsync(['x', 1, 2])).resolves.toEqual({ success: true, data: ['x', 1, 2] });
+    const result = await S.safeParseAsync(['x', -1, 2]);
+    expect(result.success).toBe(false);
   });
 });
 

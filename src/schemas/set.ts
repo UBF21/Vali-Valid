@@ -18,13 +18,45 @@ export class SetSchema<T extends AnySchema> extends Schema<Set<T['_output']>> {
       ctx.addIssue({ code: 'invalid_type', params: { expected: 'set', received: describeReceivedType(input) } });
       return INVALID;
     }
+    const values = Array.from(input);
     const output = new Set<T['_output']>();
     let anyInvalid = false;
-    let i = 0;
-    for (const value of input) {
-      const r = withPathSegment(ctx, i++, () => this.item._parse(value, ctx));
-      if (r instanceof Promise) throw new Error('[vali-valid] Async item in a sync set parse — use parseAsync().');
-      if (r.status === 'invalid') anyInvalid = true; else output.add(r.value);
+    for (let i = 0; i < values.length; i++) {
+      const r = withPathSegment(ctx, i, () => this.item._parse(values[i], ctx)) as ParseResult<unknown> | Promise<ParseResult<unknown>>;
+      // By the time `_parse()` is reached with a Promise-returning item, the caller is
+      // guaranteed to be `.parseAsync()`/`.safeParseAsync()` — see object.ts's `_parse()`
+      // comment for the full rationale (same reasoning applies to every container schema).
+      if (r instanceof Promise) {
+        return this.finishItemsAsync({ values, startIdx: i, pendingFirst: r, output, anyInvalid }, ctx) as unknown as ParseResult<Set<T['_output']>>;
+      }
+      if (r.status === 'invalid') anyInvalid = true; else output.add(r.value as T['_output']);
+    }
+    if (anyInvalid) return INVALID;
+    return this.runOwnChecks(output, ctx) as ParseResult<Set<T['_output']>>;
+  }
+
+  /**
+   * Async continuation of the item loop, entered the moment an item's `_parse()` returns a
+   * Promise. Processes the remaining items SEQUENTIALLY (not `Promise.all`) — see array.ts's
+   * `finishItemsAsync()` for why sequential awaiting (re-pushing/popping `ctx.path` around each
+   * individual `await`) is required for correct per-item paths.
+   */
+  private async finishItemsAsync(
+    state: { values: unknown[]; startIdx: number; pendingFirst: Promise<ParseResult<unknown>>; output: Set<T['_output']>; anyInvalid: boolean },
+    ctx: ParseContext,
+  ): Promise<ParseResult<Set<T['_output']>>> {
+    const { values, startIdx, pendingFirst, output } = state;
+    let anyInvalid = state.anyInvalid;
+    for (let i = startIdx; i < values.length; i++) {
+      ctx.path.push(i);
+      let r: ParseResult<unknown>;
+      try {
+        const raw = i === startIdx ? pendingFirst : this.item._parse(values[i], ctx);
+        r = raw instanceof Promise ? await raw : raw;
+      } finally {
+        ctx.path.pop();
+      }
+      if (r.status === 'invalid') anyInvalid = true; else output.add(r.value as T['_output']);
     }
     if (anyInvalid) return INVALID;
     return this.runOwnChecks(output, ctx) as ParseResult<Set<T['_output']>>;

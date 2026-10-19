@@ -22,6 +22,16 @@ type InferShapeOutput<S extends Shape> = { [K in keyof MergedShapeOutput<S>]: Me
 
 type UnknownKeyMode = 'strip' | 'strict' | 'passthrough';
 
+/** Mutable state threaded through a single `_parse()` call's field/catchall loops — bundled into
+ * one object so every helper method below takes it as a single param regardless of how many
+ * pieces of state the whole parse needs (see fix notes on the async continuation methods). */
+interface ObjectParseState {
+  output: Record<string, unknown>;
+  anyInvalid: boolean;
+  record: Record<string, unknown>;
+  priorParent: unknown;
+}
+
 // Keys that would otherwise let attacker-controlled input set the returned object's own
 // prototype via bracket assignment (`output[k] = ...`) — dropped silently, same treatment
 // as a 'strip'-mode unknown key. Exported so other modules doing their own unguarded key
@@ -54,63 +64,156 @@ export class ObjectSchema<S extends Shape> extends Schema<InferShapeOutput<S>> {
     this._shapeKeys = Object.keys(shape);
   }
 
+  // Groups the per-`_parse()`-call mutable state so every helper below takes it as one param
+  // instead of a long positional list — keeps each helper's signature small regardless of how
+  // many pieces of state the whole parse needs to thread through.
+  // See src/schemas/string.ts's `_parse()` comment for why a Promise can legitimately flow
+  // through this sync-declared return type: `parseAsync()`/`safeParseAsync()` already await it.
+  // The base class's abstract `_parse()` signature is intentionally not widened to
+  // `| Promise<...>` — every schema in the codebase (leaf and container) follows this same
+  // "lie about the type, cast at the return site" convention, so a container calling a field's
+  // `_parse()` can't tell sync from async just from its TS type either, consistent with that.
   _parse(input: unknown, ctx: ParseContext): ParseResult<InferShapeOutput<S>> {
     if (typeof input !== 'object' || input === null || Array.isArray(input)) {
       ctx.addIssue({ code: 'invalid_type', params: { expected: 'object', received: describeReceivedType(input) } });
       return INVALID;
     }
     const record = input as Record<string, unknown>;
-    const output: Record<string, unknown> = {};
     const priorParent = ctx.parent;
     ctx.parent = record;
+    const state: ObjectParseState = { output: {}, anyInvalid: false, record, priorParent };
 
-    let anyInvalid = false;
-    for (const key of this._shapeKeys) {
-      const fieldSchema = this.shape[key];
-      const fieldResult = withPathSegment(ctx, key, () => fieldSchema._parse(record[key], ctx));
+    const keys = this._shapeKeys;
+    for (let idx = 0; idx < keys.length; idx++) {
+      const key = keys[idx];
+      const fieldResult = withPathSegment(ctx, key, () => this.shape[key]._parse(record[key], ctx)) as ParseResult<unknown> | Promise<ParseResult<unknown>>;
+      // By the time `_parse()` is reached with a Promise-returning field, the caller is
+      // guaranteed to be `.parseAsync()`/`.safeParseAsync()` — `.parse()`/`.safeParse()` already
+      // throw on `_hasAsync` before ever calling `_parse()` (see Schema.parse/safeParse). So it's
+      // always safe to switch to the async tail below instead of throwing.
       if (fieldResult instanceof Promise) {
-        throw new Error('[vali-valid] Async field in a sync object parse — use parseAsync().');
+        return this.finishFieldsAsync({ startIdx: idx, pendingFirst: fieldResult }, state, ctx) as unknown as ParseResult<InferShapeOutput<S>>;
       }
-      if (fieldResult.status === 'invalid') {
-        anyInvalid = true;
-      } else {
-        output[key] = fieldResult.value;
-      }
-      if (ctx.criteriaMode === 'firstError' && anyInvalid) break;
+      this.applyFieldResult(key, fieldResult, state);
+      if (ctx.criteriaMode === 'firstError' && state.anyInvalid) break;
     }
+    return this.finishUnknownKeys(state, ctx);
+  }
 
-    // 'strip' (default) with no catchall never does anything with unknown keys other than
-    // drop them — which is already the outcome of just not copying them into `output`. Skip
-    // the Set allocation + two `Object.keys`/filter passes entirely for that overwhelmingly
-    // common case. Perf-fix (post-ship audit): +28-30% throughput, behavior-identical.
-    if (this._unknownKeys !== 'strip' || this._catchallSchema) {
-      const knownKeys = new Set(this._shapeKeys);
-      const unknownKeys = Object.keys(record).filter((k) => !knownKeys.has(k));
-      if (unknownKeys.length > 0) {
-        if (this._unknownKeys === 'strict') {
-          ctx.addIssue({ code: 'unrecognizedKeys', params: { keys: unknownKeys } });
-          anyInvalid = true;
-        } else if (this._unknownKeys === 'passthrough') {
-          for (const k of unknownKeys) { if (!UNSAFE_KEYS.has(k)) output[k] = record[k]; }
-        } else if (this._catchallSchema) {
-          for (const k of unknownKeys) {
-            if (UNSAFE_KEYS.has(k)) continue;
-            const r = withPathSegment(ctx, k, () => this._catchallSchema!._parse(record[k], ctx));
-            if (r instanceof Promise) {
-              throw new Error('[vali-valid] Async field in a sync object parse — use parseAsync().');
-            }
-            if (r.status === 'invalid') anyInvalid = true; else output[k] = (r as any).value;
-          }
-        }
-        // 'strip' (default): unknown keys are silently dropped.
+  private applyFieldResult(key: string, result: ParseResult<unknown>, state: ObjectParseState): void {
+    if (result.status === 'invalid') state.anyInvalid = true;
+    else state.output[key] = result.value;
+  }
+
+  /**
+   * Async continuation of the field loop in `_parse()`, entered the moment a field's `_parse()`
+   * returns a Promise. Processes the remaining fields SEQUENTIALLY (not `Promise.all`) — `ctx.path`
+   * is a single mutable stack shared by the whole parse call, and `withPathSegment()` pops a
+   * field's path segment synchronously right after the (possibly still-pending) call returns, not
+   * after it settles. Awaiting fields one at a time, re-pushing/popping the segment around each
+   * individual `await`, keeps `ctx.addIssue()` reporting the correct path for async failures
+   * without needing per-field path isolation.
+   */
+  private async finishFieldsAsync(
+    pending: { startIdx: number; pendingFirst: Promise<ParseResult<unknown>> },
+    state: ObjectParseState,
+    ctx: ParseContext,
+  ): Promise<ParseResult<InferShapeOutput<S>>> {
+    const { startIdx, pendingFirst } = pending;
+    const keys = this._shapeKeys;
+    for (let idx = startIdx; idx < keys.length; idx++) {
+      const key = keys[idx];
+      ctx.path.push(key);
+      let fieldResult: ParseResult<unknown>;
+      try {
+        const raw = idx === startIdx ? pendingFirst : this.shape[key]._parse(state.record[key], ctx);
+        fieldResult = raw instanceof Promise ? await raw : raw;
+      } finally {
+        ctx.path.pop();
       }
+      this.applyFieldResult(key, fieldResult, state);
+      // See the nuance in the fix's design notes: once an async field has been seen, we no
+      // longer try to cancel in-flight work on a sync failure — just keep collecting. A sync
+      // failure here still short-circuits the *remaining* fields, matching the sync loop above.
+      if (ctx.criteriaMode === 'firstError' && state.anyInvalid) break;
     }
+    return this.finishUnknownKeys(state, ctx);
+  }
 
-    ctx.parent = priorParent;
-    if (anyInvalid) return INVALID;
-    // See src/schemas/string.ts's `_parse()` comment for why a Promise can legitimately flow
-    // through this sync-declared return type: `parseAsync()`/`safeParseAsync()` already await it.
-    return this.runOwnChecks(output as InferShapeOutput<S>, ctx) as ParseResult<InferShapeOutput<S>>;
+  // 'strip' (default) with no catchall never does anything with unknown keys other than
+  // drop them — which is already the outcome of just not copying them into `output`. Skip
+  // the Set allocation + two `Object.keys`/filter passes entirely for that overwhelmingly
+  // common case. Perf-fix (post-ship audit): +28-30% throughput, behavior-identical.
+  private finishUnknownKeys(state: ObjectParseState, ctx: ParseContext): ParseResult<InferShapeOutput<S>> {
+    if (this._unknownKeys === 'strip' && !this._catchallSchema) {
+      return this.finalizeObject(state, ctx);
+    }
+    const knownKeys = new Set(this._shapeKeys);
+    const unknownKeys = Object.keys(state.record).filter((k) => !knownKeys.has(k));
+    if (unknownKeys.length === 0) {
+      return this.finalizeObject(state, ctx);
+    }
+    if (this._unknownKeys === 'strict') {
+      ctx.addIssue({ code: 'unrecognizedKeys', params: { keys: unknownKeys } });
+      state.anyInvalid = true;
+      return this.finalizeObject(state, ctx);
+    }
+    if (this._unknownKeys === 'passthrough') {
+      for (const k of unknownKeys) { if (!UNSAFE_KEYS.has(k)) state.output[k] = state.record[k]; }
+      return this.finalizeObject(state, ctx);
+    }
+    // 'strip' with a catchall schema is the only remaining case here.
+    return this.applyCatchall({ unknownKeys, startIdx: 0 }, state, ctx);
+  }
+
+  private applyCatchall(
+    bag: { unknownKeys: string[]; startIdx: number; pendingFirst?: Promise<ParseResult<unknown>> },
+    state: ObjectParseState,
+    ctx: ParseContext,
+  ): ParseResult<InferShapeOutput<S>> {
+    const { unknownKeys, startIdx, pendingFirst } = bag;
+    for (let i = startIdx; i < unknownKeys.length; i++) {
+      const k = unknownKeys[i];
+      if (UNSAFE_KEYS.has(k)) continue;
+      const r = (i === startIdx && pendingFirst !== undefined
+        ? pendingFirst
+        : withPathSegment(ctx, k, () => this._catchallSchema!._parse(state.record[k], ctx))) as ParseResult<unknown> | Promise<ParseResult<unknown>>;
+      if (r instanceof Promise) {
+        return this.applyCatchallAsync({ unknownKeys, startIdx: i, pendingFirst: r }, state, ctx) as unknown as ParseResult<InferShapeOutput<S>>;
+      }
+      if (r.status === 'invalid') state.anyInvalid = true; else state.output[k] = r.value;
+    }
+    return this.finalizeObject(state, ctx);
+  }
+
+  /** Async continuation for an async `.catchall()` schema — same sequential-await rationale as
+   * `finishFieldsAsync()` above. */
+  private async applyCatchallAsync(
+    bag: { unknownKeys: string[]; startIdx: number; pendingFirst: Promise<ParseResult<unknown>> },
+    state: ObjectParseState,
+    ctx: ParseContext,
+  ): Promise<ParseResult<InferShapeOutput<S>>> {
+    const { unknownKeys, startIdx, pendingFirst } = bag;
+    for (let i = startIdx; i < unknownKeys.length; i++) {
+      const k = unknownKeys[i];
+      if (UNSAFE_KEYS.has(k)) continue;
+      ctx.path.push(k);
+      let r: ParseResult<unknown>;
+      try {
+        const raw = i === startIdx ? pendingFirst : this._catchallSchema!._parse(state.record[k], ctx);
+        r = raw instanceof Promise ? await raw : raw;
+      } finally {
+        ctx.path.pop();
+      }
+      if (r.status === 'invalid') state.anyInvalid = true; else state.output[k] = r.value;
+    }
+    return this.finalizeObject(state, ctx);
+  }
+
+  private finalizeObject(state: ObjectParseState, ctx: ParseContext): ParseResult<InferShapeOutput<S>> {
+    ctx.parent = state.priorParent;
+    if (state.anyInvalid) return INVALID;
+    return this.runOwnChecks(state.output as InferShapeOutput<S>, ctx) as ParseResult<InferShapeOutput<S>>;
   }
 
   /** Rejects the input (adds an `unrecognizedKeys` issue) if it has any key not in `shape`. */

@@ -107,40 +107,50 @@ describe('tuple/record/set/map', () => {
   });
 });
 
-describe('tuple/record/set/map — async child propagation (regression for silent data corruption)', () => {
+describe('tuple/record/set/map — async child propagation (Phase A fix)', () => {
   registerValidatorAsync('UniqueHandleCollections', { asyncFn: async (v) => v !== 'taken' });
 
-  // Nested async children inside a container (tuple/record/set/map/object/array) aren't
-  // actually awaited anywhere in this engine — same limitation as array.ts/object.ts. The
-  // correctness bug being fixed here is that, pre-fix, this silently reported SUCCESS with
-  // corrupted/undefined data instead of failing loudly. Post-fix every sync/async parse entry
-  // point throws the same clear guard error — never silent corruption.
-  it('TupleSchema: marks itself async when an item schema is async; every parse entry point throws the guard error instead of silently succeeding', async () => {
+  // Phase A fix: nested async children inside a container (tuple/record/set/map/object/array)
+  // ARE now correctly awaited via `.safeParseAsync()`/`.parseAsync()` — the true sync entry
+  // points (`.parse()`/`.safeParse()`) still throw early via the existing top-level `_hasAsync`
+  // guard, unchanged. See src/__tests__/schemas/nested-async-containers.test.ts for the full
+  // pass/fail/mixed-failure coverage of this fix across all 6 container schemas.
+  it('TupleSchema: marks itself async when an item schema is async; safeParseAsync() awaits it correctly', async () => {
     const S = tuple([string().check('UniqueHandleCollections'), number()]);
     expect(S._hasAsync).toBe(true);
     expect(() => S.safeParse(['taken', 1])).toThrow(/ParseAsync/i);
-    await expect(S.safeParseAsync(['free', 1])).rejects.toThrow(/ParseAsync/i);
+    await expect(S.safeParseAsync(['free', 1])).resolves.toEqual({ success: true, data: ['free', 1] });
+    const result = await S.safeParseAsync(['taken', 1]);
+    expect(result.success).toBe(false);
   });
 
-  it('RecordSchema: marks itself async when the value schema is async; every parse entry point throws the guard error', async () => {
+  it('RecordSchema: marks itself async when the value schema is async; safeParseAsync() awaits it correctly', async () => {
     const S = record(string(), string().check('UniqueHandleCollections'));
     expect(S._hasAsync).toBe(true);
     expect(() => S.safeParse({ a: 'taken' })).toThrow(/ParseAsync/i);
-    await expect(S.safeParseAsync({ a: 'free' })).rejects.toThrow(/ParseAsync/i);
+    await expect(S.safeParseAsync({ a: 'free' })).resolves.toEqual({ success: true, data: { a: 'free' } });
+    const result = await S.safeParseAsync({ a: 'taken' });
+    expect(result.success).toBe(false);
   });
 
-  it('SetSchema: marks itself async when the item schema is async; every parse entry point throws the guard error', async () => {
+  it('SetSchema: marks itself async when the item schema is async; safeParseAsync() awaits it correctly', async () => {
     const S = setSchema(string().check('UniqueHandleCollections'));
     expect(S._hasAsync).toBe(true);
     expect(() => S.safeParse(new Set(['taken']))).toThrow(/ParseAsync/i);
-    await expect(S.safeParseAsync(new Set(['free']))).rejects.toThrow(/ParseAsync/i);
+    const result = await S.safeParseAsync(new Set(['free']));
+    expect(result.success).toBe(true);
+    const failing = await S.safeParseAsync(new Set(['taken']));
+    expect(failing.success).toBe(false);
   });
 
-  it('MapSchema: marks itself async when the value schema is async; every parse entry point throws the guard error', async () => {
+  it('MapSchema: marks itself async when the value schema is async; safeParseAsync() awaits it correctly', async () => {
     const S = mapSchema(string(), string().check('UniqueHandleCollections'));
     expect(S._hasAsync).toBe(true);
     expect(() => S.safeParse(new Map([['a', 'taken']]))).toThrow(/ParseAsync/i);
-    await expect(S.safeParseAsync(new Map([['a', 'free']]))).rejects.toThrow(/ParseAsync/i);
+    const result = await S.safeParseAsync(new Map([['a', 'free']]));
+    expect(result.success).toBe(true);
+    const failing = await S.safeParseAsync(new Map([['a', 'taken']]));
+    expect(failing.success).toBe(false);
   });
 });
 
