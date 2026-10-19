@@ -366,6 +366,31 @@ describe('BUG FIX regression: pop-on-synchronous-throw guarantee (nested RangeEr
   });
 });
 
+describe('BUG FIX regression: record() async-continuation key-await not wrapped in try/finally', () => {
+  registerValidatorAsync('recordfix_keyRejects', { asyncFn: async () => { throw new Error('key boom'); } });
+  registerValidatorAsync('recordfix_keyOk', { asyncFn: async () => true });
+  registerValidatorAsync('recordfix_valOk', { asyncFn: async () => true });
+
+  it('a rejecting async key check on the FIRST entry (segment already pushed by the sync loop) propagates cleanly instead of hanging or throwing a different error', async () => {
+    const Schema = record(string().check('recordfix_keyRejects'), string().check('recordfix_valOk'));
+    await expect(Schema.safeParseAsync({ a: 'x' })).rejects.toThrow('key boom');
+  });
+
+  it('a rejecting async key check on a LATER entry (segment not yet pushed for that entry) propagates cleanly too', async () => {
+    const Schema = record(string().check('recordfix_keyOk'), string().check('recordfix_valOk'));
+    registerValidatorAsync('recordfix_keyOkThenRejects', {
+      asyncFn: async (v: unknown) => { if (v === 'b') throw new Error('later key boom'); return true; },
+    });
+    const Later = record(string().check('recordfix_keyOkThenRejects'), string());
+    await expect(Later.safeParseAsync({ a: 'x', b: 'y' })).rejects.toThrow('later key boom');
+    // Sanity: the engine is still usable afterward — a leaked/corrupted `ctx.path` on a
+    // discarded context has no way to surface here (each parse gets a fresh ctx), but this
+    // guards against any future change that reuses ctx across calls.
+    const result = await Schema.safeParseAsync({ a: 'x' });
+    expect(result.success).toBe(true);
+  });
+});
+
 // ============================================================================================
 // 4. Prototype pollution / unsafe keys
 // ============================================================================================

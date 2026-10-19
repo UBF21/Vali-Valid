@@ -82,20 +82,25 @@ export class RecordSchema<K extends Schema<string, any>, V extends AnySchema> ex
     let anyInvalid = state.anyInvalid;
     for (let i = startIdx; i < keys.length; i++) {
       const key = keys[i];
-      const rawKey = i === startIdx ? pendingKeyFirst : this.keySchema._parse(key, ctx);
-      const keyResult = rawKey instanceof Promise ? await rawKey : rawKey;
       // `startIdx`'s segment is already on `ctx.path` (pushed by the sync loop above and
-      // deliberately left there) — pushing it again here would double-push.
-      if (i !== startIdx) ctx.path.push(key);
-      let valResult: ParseResult<unknown>;
+      // deliberately left there) — `pushed` tracks whether a pop is owed so a key rejection
+      // (which can fire before this entry's own push, for i !== startIdx) can never pop a
+      // segment it never pushed, nor leak the one the sync loop already left behind.
+      let pushed = i === startIdx;
       try {
+        const rawKey = i === startIdx ? pendingKeyFirst : this.keySchema._parse(key, ctx);
+        const keyResult = rawKey instanceof Promise ? await rawKey : rawKey;
+        if (i !== startIdx) {
+          ctx.path.push(key);
+          pushed = true;
+        }
         const rawVal = i === startIdx ? pendingValFirst : this.valueSchema._parse(record[key], ctx);
-        valResult = rawVal instanceof Promise ? await rawVal : rawVal;
+        const valResult = rawVal instanceof Promise ? await rawVal : rawVal;
+        if (keyResult.status === 'invalid' || valResult.status === 'invalid') anyInvalid = true;
+        else output[key] = valResult.value;
       } finally {
-        ctx.path.pop();
+        if (pushed) ctx.path.pop();
       }
-      if (keyResult.status === 'invalid' || valResult.status === 'invalid') anyInvalid = true;
-      else output[key] = valResult.value;
     }
     if (anyInvalid) return INVALID;
     return this.runOwnChecks(output as Record<string, V['_output']>, ctx) as ParseResult<Record<string, V['_output']>>;
