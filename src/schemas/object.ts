@@ -1,6 +1,5 @@
 import { Schema } from '../core/schema';
 import { INVALID, describeReceivedType } from '../core/types';
-import { withPathSegment } from '../core/context';
 import type { ParseContext } from '../core/context';
 import type { ParseResult } from '../core/types';
 import { validateDateAfter, validateDateBefore } from '../validators/date';
@@ -86,14 +85,26 @@ export class ObjectSchema<S extends Shape> extends Schema<InferShapeOutput<S>> {
     const keys = this._shapeKeys;
     for (let idx = 0; idx < keys.length; idx++) {
       const key = keys[idx];
-      const fieldResult = withPathSegment(ctx, key, () => this.shape[key]._parse(record[key], ctx)) as ParseResult<unknown> | Promise<ParseResult<unknown>>;
+      ctx.path.push(key);
+      const fieldResult = this.shape[key]._parse(record[key], ctx) as ParseResult<unknown> | Promise<ParseResult<unknown>>;
       // By the time `_parse()` is reached with a Promise-returning field, the caller is
       // guaranteed to be `.parseAsync()`/`.safeParseAsync()` — `.parse()`/`.safeParse()` already
       // throw on `_hasAsync` before ever calling `_parse()` (see Schema.parse/safeParse). So it's
       // always safe to switch to the async tail below instead of throwing.
+      //
+      // Deliberately NOT popped here when it's a Promise (bug fix — see stress-test-report.md
+      // "nested container async path corruption"): popping unconditionally the moment `_parse()`
+      // *returns* (rather than when the underlying async work actually *settles*) is only correct
+      // when this object is the outermost container. When this object is itself nested inside
+      // another container (e.g. an array item) whose own wrapper is about to inspect THIS
+      // Promise, an eager pop here would remove `key` from `ctx.path` while it's still the
+      // logically-correct in-flight path — leaving the OUTER container's own index/key segment to
+      // be popped by mistake instead once this field's promise is handed up. `key` is popped once,
+      // by `finishFieldsAsync()` below, exactly when this specific field's async work settles.
       if (fieldResult instanceof Promise) {
         return this.finishFieldsAsync({ startIdx: idx, pendingFirst: fieldResult }, state, ctx) as unknown as ParseResult<InferShapeOutput<S>>;
       }
+      ctx.path.pop();
       this.applyFieldResult(key, fieldResult, state);
       if (ctx.criteriaMode === 'firstError' && state.anyInvalid) break;
     }
@@ -108,11 +119,13 @@ export class ObjectSchema<S extends Shape> extends Schema<InferShapeOutput<S>> {
   /**
    * Async continuation of the field loop in `_parse()`, entered the moment a field's `_parse()`
    * returns a Promise. Processes the remaining fields SEQUENTIALLY (not `Promise.all`) — `ctx.path`
-   * is a single mutable stack shared by the whole parse call, and `withPathSegment()` pops a
-   * field's path segment synchronously right after the (possibly still-pending) call returns, not
-   * after it settles. Awaiting fields one at a time, re-pushing/popping the segment around each
-   * individual `await`, keeps `ctx.addIssue()` reporting the correct path for async failures
-   * without needing per-field path isolation.
+   * is a single mutable stack shared by the whole parse call; the sync loop above deliberately
+   * leaves the first async field's segment pushed (see the bug-fix comment at that call site)
+   * instead of popping it the moment `_parse()` returns, so it's still correct even if the field
+   * is itself a container that bridges to its own async continuation before settling (e.g. this
+   * object nested inside an array item). Awaiting fields one at a time, popping each segment only
+   * once its own `await` settles, keeps `ctx.addIssue()` reporting the correct path for async
+   * failures at any nesting depth.
    */
   private async finishFieldsAsync(
     pending: { startIdx: number; pendingFirst: Promise<ParseResult<unknown>> },
@@ -123,7 +136,10 @@ export class ObjectSchema<S extends Shape> extends Schema<InferShapeOutput<S>> {
     const keys = this._shapeKeys;
     for (let idx = startIdx; idx < keys.length; idx++) {
       const key = keys[idx];
-      ctx.path.push(key);
+      // `startIdx`'s segment is already on `ctx.path` (pushed by the sync loop above, and
+      // deliberately left there — see the comment at that call site). Pushing it again here
+      // would double-push; every other index pushes its own segment fresh.
+      if (idx !== startIdx) ctx.path.push(key);
       let fieldResult: ParseResult<unknown>;
       try {
         const raw = idx === startIdx ? pendingFirst : this.shape[key]._parse(state.record[key], ctx);
@@ -175,9 +191,16 @@ export class ObjectSchema<S extends Shape> extends Schema<InferShapeOutput<S>> {
     for (let i = startIdx; i < unknownKeys.length; i++) {
       const k = unknownKeys[i];
       if (UNSAFE_KEYS.has(k)) continue;
-      const r = (i === startIdx && pendingFirst !== undefined
-        ? pendingFirst
-        : withPathSegment(ctx, k, () => this._catchallSchema!._parse(state.record[k], ctx))) as ParseResult<unknown> | Promise<ParseResult<unknown>>;
+      let r: ParseResult<unknown> | Promise<ParseResult<unknown>>;
+      if (i === startIdx && pendingFirst !== undefined) {
+        r = pendingFirst;
+      } else {
+        ctx.path.push(k);
+        r = this._catchallSchema!._parse(state.record[k], ctx) as ParseResult<unknown> | Promise<ParseResult<unknown>>;
+        // Same rule as the field loop above: leave `k` pushed if this settles async — popped
+        // once by `applyCatchallAsync()` when the promise actually settles, not here.
+        if (!(r instanceof Promise)) ctx.path.pop();
+      }
       if (r instanceof Promise) {
         return this.applyCatchallAsync({ unknownKeys, startIdx: i, pendingFirst: r }, state, ctx) as unknown as ParseResult<InferShapeOutput<S>>;
       }
@@ -197,7 +220,7 @@ export class ObjectSchema<S extends Shape> extends Schema<InferShapeOutput<S>> {
     for (let i = startIdx; i < unknownKeys.length; i++) {
       const k = unknownKeys[i];
       if (UNSAFE_KEYS.has(k)) continue;
-      ctx.path.push(k);
+      if (i !== startIdx) ctx.path.push(k);
       let r: ParseResult<unknown>;
       try {
         const raw = i === startIdx ? pendingFirst : this._catchallSchema!._parse(state.record[k], ctx);

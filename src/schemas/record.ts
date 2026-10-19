@@ -1,7 +1,6 @@
 import { Schema } from '../core/schema';
 import type { AnySchema } from '../core/schema';
 import { INVALID, describeReceivedType } from '../core/types';
-import { withPathSegment } from '../core/context';
 import type { ParseContext } from '../core/context';
 import type { ParseResult } from '../core/types';
 
@@ -31,13 +30,19 @@ export class RecordSchema<K extends Schema<string, any>, V extends AnySchema> ex
     for (let i = 0; i < keys.length; i++) {
       const key = keys[i];
       const keyResult = this.keySchema._parse(key, ctx) as ParseResult<unknown> | Promise<ParseResult<unknown>>;
-      const valResult = withPathSegment(ctx, key, () => this.valueSchema._parse(record[key], ctx)) as ParseResult<unknown> | Promise<ParseResult<unknown>>;
+      ctx.path.push(key);
+      const valResult = this.valueSchema._parse(record[key], ctx) as ParseResult<unknown> | Promise<ParseResult<unknown>>;
       // By the time `_parse()` is reached with a Promise-returning entry, the caller is
       // guaranteed to be `.parseAsync()`/`.safeParseAsync()` — see object.ts's `_parse()`
       // comment for the full rationale (same reasoning applies to every container schema).
+      //
+      // Deliberately NOT popped here when either is a Promise — see array.ts's matching comment
+      // (bug fix: nested container async path corruption). Popped once, by `finishEntriesAsync()`
+      // below, exactly when this entry's async work settles.
       if (keyResult instanceof Promise || valResult instanceof Promise) {
         return this.finishEntriesAsync({ record, keys, startIdx: i, pendingKeyFirst: keyResult, pendingValFirst: valResult, output, anyInvalid }, ctx) as unknown as ParseResult<Record<string, V['_output']>>;
       }
+      ctx.path.pop();
       if (keyResult.status === 'invalid' || valResult.status === 'invalid') anyInvalid = true;
       else output[key] = valResult.value;
     }
@@ -71,7 +76,9 @@ export class RecordSchema<K extends Schema<string, any>, V extends AnySchema> ex
       const key = keys[i];
       const rawKey = i === startIdx ? pendingKeyFirst : this.keySchema._parse(key, ctx);
       const keyResult = rawKey instanceof Promise ? await rawKey : rawKey;
-      ctx.path.push(key);
+      // `startIdx`'s segment is already on `ctx.path` (pushed by the sync loop above and
+      // deliberately left there) — pushing it again here would double-push.
+      if (i !== startIdx) ctx.path.push(key);
       let valResult: ParseResult<unknown>;
       try {
         const rawVal = i === startIdx ? pendingValFirst : this.valueSchema._parse(record[key], ctx);

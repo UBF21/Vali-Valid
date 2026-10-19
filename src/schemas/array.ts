@@ -1,6 +1,5 @@
 import type { Schema as SchemaBase, AnySchema } from '../core/schema';
 import { INVALID } from '../core/types';
-import { withPathSegment } from '../core/context';
 import type { ParseContext } from '../core/context';
 import type { ParseResult } from '../core/types';
 import { describeReceivedType } from '../core/types';
@@ -28,13 +27,21 @@ export function createArraySchema(SchemaClass: typeof SchemaBase) {
       const output: T['_output'][] = [];
       let anyInvalid = false;
       for (let i = 0; i < input.length; i++) {
-        const result = withPathSegment(ctx, i, () => this.item._parse(input[i], ctx)) as ParseResult<unknown> | Promise<ParseResult<unknown>>;
+        ctx.path.push(i);
+        const result = this.item._parse(input[i], ctx) as ParseResult<unknown> | Promise<ParseResult<unknown>>;
         // By the time `_parse()` is reached with a Promise-returning item, the caller is
         // guaranteed to be `.parseAsync()`/`.safeParseAsync()` — see object.ts's `_parse()`
         // comment for the full rationale (same reasoning applies to every container schema).
+        //
+        // Deliberately NOT popped here when it's a Promise (bug fix — see stress-test-report.md
+        // "nested container async path corruption"): see object.ts's matching comment for the
+        // full explanation. `i` is popped once, by `finishItemsAsync()` below, exactly when this
+        // item's async work settles — not here, where it would steal a segment belonging to a
+        // still-in-flight nested container (e.g. an object field inside this array item).
         if (result instanceof Promise) {
           return this.finishItemsAsync({ input, startIdx: i, pendingFirst: result, output, anyInvalid }, ctx) as unknown as ParseResult<T['_output'][]>;
         }
+        ctx.path.pop();
         if (result.status === 'invalid') { anyInvalid = true; if (ctx.criteriaMode === 'firstError') break; }
         else output.push(result.value as T['_output']);
       }
@@ -48,10 +55,12 @@ export function createArraySchema(SchemaClass: typeof SchemaBase) {
     /**
      * Async continuation of the item loop, entered the moment an item's `_parse()` returns a
      * Promise. Processes the remaining items SEQUENTIALLY (not `Promise.all`) — `ctx.path` is a
-     * single mutable stack shared by the whole parse call, and `withPathSegment()` pops an item's
-     * path segment synchronously right after the (possibly still-pending) call returns, not after
-     * it settles. Awaiting items one at a time, re-pushing/popping the segment around each
-     * individual `await`, keeps `ctx.addIssue()` reporting the correct index for async failures.
+     * single mutable stack shared by the whole parse call; the sync loop above deliberately
+     * leaves the first async item's segment pushed (see the bug-fix comment at that call site)
+     * instead of popping it the moment `_parse()` returns, so it's still correct even if `item`
+     * is itself a container that bridges to its own async continuation before settling. Awaiting
+     * items one at a time, popping each segment only once its own `await` settles, keeps
+     * `ctx.addIssue()` reporting the correct index for async failures at any nesting depth.
      *
      * Not `private` — this class is returned as an anonymous class expression from the factory
      * above, and TS4094 forbids `private`/`protected` members on class expressions once
@@ -64,7 +73,9 @@ export function createArraySchema(SchemaClass: typeof SchemaBase) {
       const { input, startIdx, pendingFirst, output } = state;
       let anyInvalid = state.anyInvalid;
       for (let i = startIdx; i < input.length; i++) {
-        ctx.path.push(i);
+        // `startIdx`'s segment is already on `ctx.path` (pushed by the sync loop above and
+        // deliberately left there) — pushing it again here would double-push.
+        if (i !== startIdx) ctx.path.push(i);
         let result: ParseResult<unknown>;
         try {
           const raw = i === startIdx ? pendingFirst : this.item._parse(input[i], ctx);

@@ -1,7 +1,6 @@
 import { Schema } from '../core/schema';
 import type { AnySchema } from '../core/schema';
 import { INVALID, describeReceivedType } from '../core/types';
-import { withPathSegment } from '../core/context';
 import type { ParseContext } from '../core/context';
 import type { ParseResult } from '../core/types';
 
@@ -33,13 +32,19 @@ export class TupleSchema<Items extends readonly AnySchema[]> extends Schema<Infe
     let anyInvalid = false;
     const total = this.rest ? input.length : this.items.length;
     for (let i = 0; i < total; i++) {
-      const r = withPathSegment(ctx, i, () => this.schemaForIndex(i)._parse(input[i], ctx)) as ParseResult<unknown> | Promise<ParseResult<unknown>>;
+      ctx.path.push(i);
+      const r = this.schemaForIndex(i)._parse(input[i], ctx) as ParseResult<unknown> | Promise<ParseResult<unknown>>;
       // By the time `_parse()` is reached with a Promise-returning position, the caller is
       // guaranteed to be `.parseAsync()`/`.safeParseAsync()` — see object.ts's `_parse()` comment
       // for the full rationale (same reasoning applies to every container schema).
+      //
+      // Deliberately NOT popped here when it's a Promise — see array.ts's matching comment
+      // (bug fix: nested container async path corruption). Popped once, by `finishItemsAsync()`
+      // below, exactly when this position's async work settles.
       if (r instanceof Promise) {
         return this.finishItemsAsync({ input, total, startIdx: i, pendingFirst: r, output, anyInvalid }, ctx) as unknown as ParseResult<InferTuple<Items>>;
       }
+      ctx.path.pop();
       if (r.status === 'invalid') anyInvalid = true; else output.push(r.value);
     }
     if (anyInvalid) return INVALID;
@@ -59,7 +64,9 @@ export class TupleSchema<Items extends readonly AnySchema[]> extends Schema<Infe
     const { input, total, startIdx, pendingFirst, output } = state;
     let anyInvalid = state.anyInvalid;
     for (let i = startIdx; i < total; i++) {
-      ctx.path.push(i);
+      // `startIdx`'s segment is already on `ctx.path` (pushed by the sync loop above and
+      // deliberately left there) — pushing it again here would double-push.
+      if (i !== startIdx) ctx.path.push(i);
       let r: ParseResult<unknown>;
       try {
         const raw = i === startIdx ? pendingFirst : this.schemaForIndex(i)._parse(input[i], ctx);
