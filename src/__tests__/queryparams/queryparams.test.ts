@@ -1,0 +1,156 @@
+import { describe, it, expect } from 'vitest';
+import { queryParams, queryParamsFromSearchParams } from '../../queryparams/index';
+import { string } from '../../schemas/string';
+import { number } from '../../schemas/number';
+import { boolean } from '../../schemas/boolean';
+import { date } from '../../schemas/date';
+import { coerce } from '../../coerce/index';
+
+describe('queryParams()', () => {
+  it('implicitly coerces a plain number() field from the raw query string, no vv.coerce needed', () => {
+    const schema = queryParams({ page: number().int().greaterThanOrEqual(1) });
+    expect(schema.safeParse({ page: '3' })).toEqual({ success: true, data: { page: 3 } });
+    expect(schema.safeParse({ page: '0' }).success).toBe(false);
+  });
+
+  it('implicitly coerces a plain boolean() field ("true"/"false"/"1"/"0")', () => {
+    const schema = queryParams({ active: boolean() });
+    expect(schema.safeParse({ active: 'true' })).toEqual({ success: true, data: { active: true } });
+    expect(schema.safeParse({ active: '0' })).toEqual({ success: true, data: { active: false } });
+  });
+
+  it('implicitly coerces a plain date() field from an ISO-ish query string', () => {
+    const schema = queryParams({ since: date() });
+    const r = schema.safeParse({ since: '2026-01-01' });
+    expect(r.success).toBe(true);
+    if (r.success) expect(r.data.since).toBeInstanceOf(Date);
+  });
+
+  it('an unparseable date string is left as a string, not coerced to an Invalid Date, so the schema reports a clean error', () => {
+    const schema = queryParams({ since: date() });
+    expect(schema.safeParse({ since: 'not-a-date' }).success).toBe(false);
+  });
+
+  it('leaves string() fields untouched (no coercion needed)', () => {
+    const schema = queryParams({ q: string() });
+    expect(schema.safeParse({ q: 'hello' })).toEqual({ success: true, data: { q: 'hello' } });
+  });
+
+  it('a repeated query key (string[]) populates an array()-typed field directly', () => {
+    const schema = queryParams({ tags: string().array() });
+    expect(schema.safeParse({ tags: ['a', 'b'] })).toEqual({ success: true, data: { tags: ['a', 'b'] } });
+  });
+
+  it('a SINGLE occurrence of a repeated-capable key still wraps into a one-element array for an array()-typed field', () => {
+    const schema = queryParams({ tags: string().array() });
+    expect(schema.safeParse({ tags: 'a' })).toEqual({ success: true, data: { tags: ['a'] } });
+  });
+
+  it('a scalar field fed multiple values (repeated key) takes the LAST value (documented HTTP convention)', () => {
+    const schema = queryParams({ sort: string() });
+    expect(schema.safeParse({ sort: ['asc', 'desc'] })).toEqual({ success: true, data: { sort: 'desc' } });
+  });
+
+  it('array() of number() coerces every element', () => {
+    const schema = queryParams({ ids: number().array() });
+    expect(schema.safeParse({ ids: ['1', '2', '3'] })).toEqual({ success: true, data: { ids: [1, 2, 3] } });
+  });
+
+  it('a missing query param combined with .default() resolves to the default, not an error', () => {
+    const schema = queryParams({ page: number().int().default(1) });
+    expect(schema.safeParse({})).toEqual({ success: true, data: { page: 1 } });
+  });
+
+  it('a missing query param combined with .optional() resolves to undefined', () => {
+    const schema = queryParams({ q: string().optional() });
+    expect(schema.safeParse({})).toEqual({ success: true, data: { q: undefined } });
+  });
+
+  it('coercion through .optional()/.default() wrappers still finds the right leaf type (number/boolean/date behind a modifier)', () => {
+    const schema = queryParams({
+      page: number().int().optional(),
+      active: boolean().default(false),
+    });
+    expect(schema.safeParse({ page: '5', active: 'true' })).toEqual({ success: true, data: { page: 5, active: true } });
+    expect(schema.safeParse({})).toEqual({ success: true, data: { page: undefined, active: false } });
+  });
+
+  it('an explicit vv.coerce.number() field still works unchanged (no double-coercion breakage)', () => {
+    const schema = queryParams({ page: coerce.number().int() });
+    expect(schema.safeParse({ page: '7' })).toEqual({ success: true, data: { page: 7 } });
+  });
+
+  it('a genuinely unparseable numeric string still fails validation with a clean error, not a NaN silently passing', () => {
+    const schema = queryParams({ page: number() });
+    const r = schema.safeParse({ page: 'not-a-number' });
+    expect(r.success).toBe(false);
+  });
+
+  it('an empty-string value for a number field fails cleanly rather than coercing to 0', () => {
+    const schema = queryParams({ page: number() });
+    expect(schema.safeParse({ page: '' }).success).toBe(false);
+  });
+
+  it('an unrecognized boolean string (not true/false/1/0) fails validation instead of silently passing through as a string', () => {
+    const schema = queryParams({ active: boolean() });
+    expect(schema.safeParse({ active: 'yes' }).success).toBe(false);
+  });
+
+  it('.refine() chained on the whole queryParams() schema runs correctly (it is a real ObjectSchema)', () => {
+    const schema = queryParams({ min: number(), max: number() }).refine(
+      (v) => v.min <= v.max,
+      'min must be <= max'
+    );
+    expect(schema.safeParse({ min: '5', max: '1' }).success).toBe(false);
+    expect(schema.safeParse({ min: '1', max: '5' }).success).toBe(true);
+  });
+
+  it('.strict() chained on the whole queryParams() schema rejects unexpected query keys', () => {
+    const schema = queryParams({ page: number() }).strict();
+    expect(schema.safeParse({ page: '1', unexpected: 'x' }).success).toBe(false);
+    expect(schema.safeParse({ page: '1' }).success).toBe(true);
+  });
+
+  it('async refine on a coerced field runs correctly under safeParseAsync()', async () => {
+    const schema = queryParams({
+      page: number().refine(async (v) => {
+        await new Promise((r) => setTimeout(r, 1));
+        return v > 0;
+      }, 'must be positive'),
+    });
+    await expect(schema.safeParseAsync({ page: '-1' })).resolves.toMatchObject({ success: false });
+    await expect(schema.safeParseAsync({ page: '5' })).resolves.toEqual({ success: true, data: { page: 5 } });
+  });
+
+  it('__proto__ as a query key is dropped, not merged into the output (same guard as object())', () => {
+    const malicious = JSON.parse('{"__proto__": "x", "page": "1"}');
+    const schema = queryParams({ page: number() });
+    const r = schema.safeParse(malicious);
+    expect(r.success).toBe(true);
+    if (r.success) expect(Object.keys(r.data)).toEqual(['page']);
+  });
+
+  it('queryParamsFromSearchParams() converts a real URLSearchParams into the raw-object shape queryParams() expects', () => {
+    const usp = new URLSearchParams('page=3&tags=a&tags=b&active=true');
+    const raw = queryParamsFromSearchParams(usp);
+    expect(raw).toEqual({ page: '3', tags: ['a', 'b'], active: 'true' });
+
+    const schema = queryParams({ page: number(), tags: string().array(), active: boolean() });
+    expect(schema.safeParse(raw)).toEqual({ success: true, data: { page: 3, tags: ['a', 'b'], active: true } });
+  });
+
+  it('a full realistic search/listing query end to end', () => {
+    const SearchSchema = queryParams({
+      page: number().int().greaterThanOrEqual(1).default(1),
+      pageSize: number().int().greaterThanOrEqual(1).max(100).default(20),
+      tags: string().array().optional(),
+      includeArchived: boolean().default(false),
+    });
+    const usp = new URLSearchParams('page=2&tags=urgent&tags=bug');
+    const result = SearchSchema.safeParse(queryParamsFromSearchParams(usp));
+    expect(result).toEqual({
+      success: true,
+      data: { page: 2, pageSize: 20, tags: ['urgent', 'bug'], includeArchived: false },
+    });
+  });
+});
