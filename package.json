@@ -37,6 +37,14 @@
         "types": "./dist/cjs/queryparams.d.ts",
         "default": "./dist/cjs/queryparams.js"
       }
+    },
+    "./server/express": {
+      "types": "./dist/esm/server-express.d.mts",
+      "import": "./dist/esm/server-express.mjs",
+      "require": {
+        "types": "./dist/cjs/server-express.d.ts",
+        "default": "./dist/cjs/server-express.js"
+      }
     }
   },
   "files": [
@@ -82,8 +90,12 @@
   },
   "devDependencies": {
     "@size-limit/preset-small-lib": "^14.2.0",
+    "@types/express": "^5.0.6",
+    "@types/supertest": "^7.2.1",
     "@vitest/coverage-v8": "^5.0.5",
+    "express": "^5.3.0",
     "size-limit": "^14.2.0",
+    "supertest": "^7.3.1",
     "tinybench": "^6.2.2",
     "tsup": "^8.0.0",
     "tsx": "^4.23.15",
