@@ -53,22 +53,27 @@ type V3Config<T> = { field: keyof T; validations: ReturnType<RuleBuilder['build'
  */
 export class ValiValid<T extends Record<string, any>> {
   private schema;
+  private fieldNames: string[];
   constructor(configs: V3Config<T>[]) {
     const shape: Shape = {};
     for (const c of configs) shape[String(c.field)] = c.validations;
     this.schema = object(shape);
+    this.fieldNames = configs.map((c) => String(c.field));
   }
 
-  /** Validates all `fields` at once; returns a map of every field to its errors (`null` if valid). */
+  /** Validates all `fields` at once; returns a map of every configured field to its errors
+   * (`null` if valid). Iterates the schema's own declared field names, not `fields`' own keys —
+   * a required field entirely absent from `fields` (not just empty) still fails validation and
+   * must still show up in the returned map, not be silently dropped. */
   validateSync(fields: T): Record<keyof T, string[] | null> {
     const result = this.schema.safeParse(fields);
     const out = {} as Record<keyof T, string[] | null>;
     if (result.success) {
-      for (const key of Object.keys(fields)) out[key as keyof T] = null;
+      for (const key of this.fieldNames) out[key as keyof T] = null;
       return out;
     }
     const flat = result.error.flatten();
-    for (const key of Object.keys(fields)) out[key as keyof T] = flat[key] ?? null;
+    for (const key of this.fieldNames) out[key as keyof T] = flat[key] ?? null;
     return out;
   }
 
