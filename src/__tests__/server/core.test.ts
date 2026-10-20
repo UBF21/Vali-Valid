@@ -69,4 +69,13 @@ describe('validateSources()', () => {
     expect(outcome.success).toBe(true);
     if (outcome.success) expect(outcome.data).toEqual({});
   });
+
+  it('a key explicitly set to undefined (not omitted) is treated the same as an omitted key, not a crash', async () => {
+    const outcome = await validateSources(
+      { body: object({ name: string() }), query: undefined, params: undefined },
+      { body: { name: 'Alice' }, query: { not: 'checked' } }
+    );
+    expect(outcome.success).toBe(true);
+    if (outcome.success) expect(outcome.data).toEqual({ body: { name: 'Alice' } });
+  });
 });

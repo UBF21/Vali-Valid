@@ -29,7 +29,11 @@ export type ValidationOutcome =
  * source name (`'body'`/`'query'`/`'params'`/`'headers'`). A source with no schema configured is
  * never read from `raw` and never appears in the result either way. */
 export async function validateSources(sources: ValidationSources, raw: RawSources): Promise<ValidationOutcome> {
-  const keys = Object.keys(sources) as Array<keyof ValidationSources>;
+  // A caller passing `{ body: condition ? schema : undefined }` creates an own property whose
+  // VALUE is undefined — Object.keys() still reports it, unlike an omitted key. Filtering it out
+  // here keeps "explicitly undefined" behaviorally identical to "omitted", instead of crashing on
+  // `undefined.safeParseAsync`.
+  const keys = (Object.keys(sources) as Array<keyof ValidationSources>).filter((key) => sources[key] != null);
   const settled = await Promise.all(
     keys.map(async (key) => {
       const schema = sources[key] as AnySchema;
