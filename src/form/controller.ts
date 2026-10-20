@@ -45,6 +45,14 @@ export class FormController<S extends Shape> {
     return this.watchMap.get(field) ?? [];
   }
 
+  // Shared by validateField/validateFieldAsync: pulls just `field`'s messages out of a parse result.
+  private fieldIssues(field: keyof S, result: SafeParseResult<any>): string[] | null {
+    if (result.success) return null;
+    const key = String(field);
+    const issues = result.error.issues.filter((i) => i.path[0] === key);
+    return issues.length > 0 ? issues.map((i) => i.message) : null;
+  }
+
   /**
    * Validates a single field's new `value` against the full `allData` snapshot (needed because
    * `.when()`-dependent fields require sibling values to evaluate correctly), and returns just
@@ -54,10 +62,22 @@ export class FormController<S extends Shape> {
    */
   validateField(field: keyof S, value: unknown, allData: Record<string, unknown>): string[] | null {
     const result = this.schema.safeParse({ ...allData, [field]: value });
-    if (result.success) return null;
-    const key = String(field);
-    const issues = result.error.issues.filter((i) => i.path[0] === key);
-    return issues.length > 0 ? issues.map((i) => i.message) : null;
+    return this.fieldIssues(field, result);
+  }
+
+  /**
+   * Async counterpart of `validateField()` for schemas with async rules (`.refine(async fn)`,
+   * `.superRefine(async fn)`, async `.check()`, etc.) — awaits `schema.safeParseAsync()` instead of
+   * throwing the "use safeParseAsync()" guard a sync call would hit.
+   * @returns `null` if the field is valid, otherwise its list of error messages.
+   */
+  async validateFieldAsync(
+    field: keyof S,
+    value: unknown,
+    allData: Record<string, unknown>
+  ): Promise<string[] | null> {
+    const result = await this.schema.safeParseAsync({ ...allData, [field]: value });
+    return this.fieldIssues(field, result);
   }
 
   /**
@@ -77,5 +97,14 @@ export class FormController<S extends Shape> {
    */
   validateAll(data: Record<string, unknown>): SafeParseResult<any> {
     return this.schema.safeParse(data);
+  }
+
+  /**
+   * Async counterpart of `validateAll()` for schemas with async rules — awaits
+   * `schema.safeParseAsync()` instead of throwing the "use safeParseAsync()" guard a sync call
+   * would hit.
+   */
+  async validateAllAsync(data: Record<string, unknown>): Promise<SafeParseResult<any>> {
+    return this.schema.safeParseAsync(data);
   }
 }
