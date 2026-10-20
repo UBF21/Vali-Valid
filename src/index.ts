@@ -26,6 +26,9 @@ export { image, ImageSchema } from './schemas/image';
 export { symbol, SymbolSchema } from './schemas/symbol';
 export { voidSchema, VoidSchema } from './schemas/void';
 export { never, NeverSchema } from './schemas/never';
+export { functionSchema, FunctionSchema } from './schemas/function';
+export { instanceOf, InstanceOfSchema } from './schemas/instance-of';
+export { promise, PromiseSchema } from './schemas/promise';
 export { preprocess, PreprocessSchema } from './modifiers/preprocess';
 export { coerce } from './coerce/index';
 export { registerValidator, registerValidatorAsync } from './registry/index';
@@ -55,6 +58,9 @@ import * as imageMod from './schemas/image';
 import * as symbolMod from './schemas/symbol';
 import * as voidMod from './schemas/void';
 import * as neverMod from './schemas/never';
+import * as functionMod from './schemas/function';
+import * as instanceOfMod from './schemas/instance-of';
+import * as promiseMod from './schemas/promise';
 import * as preprocessMod from './modifiers/preprocess';
 import { coerce as coerceObj } from './coerce/index';
 import * as i18nMod from './i18n/index';
@@ -84,6 +90,9 @@ export const vv = {
   symbol: symbolMod.symbol,
   void: voidMod.voidSchema,
   never: neverMod.never,
+  function: functionMod.functionSchema,
+  instanceof: instanceOfMod.instanceOf,
+  promise: promiseMod.promise,
   preprocess: preprocessMod.preprocess,
   coerce: coerceObj,
   setLocale: i18nMod.setLocale,
