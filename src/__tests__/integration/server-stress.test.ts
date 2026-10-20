@@ -2,10 +2,16 @@ import { describe, it, expect, afterEach } from 'vitest';
 import express from 'express';
 import request from 'supertest';
 import Fastify from 'fastify';
+import Koa from 'koa';
+import koaBodyParser from 'koa-bodyparser';
+import KoaRouter from '@koa/router';
+import Hapi from '@hapi/hapi';
 import * as http from 'node:http';
 import type { ArgumentMetadata } from '@nestjs/common';
 import { validate as expressValidate } from '../../server/express';
 import { validate as fastifyValidate } from '../../server/fastify';
+import { validate as koaValidate } from '../../server/koa';
+import { validate as hapiValidate } from '../../server/hapi';
 import { ValiValidPipe } from '../../server/nest';
 import { withValidation } from '../../server/node';
 import { object } from '../../schemas/object';
@@ -130,6 +136,63 @@ describe('server stress: concurrency — a single middleware/pipe instance serve
       server.close();
     }
   });
+
+  it('Koa: one validate() middleware instance, 50 concurrent requests with DIFFERENT bodies and random async delays never cross-talk', async () => {
+    const app = new Koa();
+    const router = new KoaRouter();
+    app.use(koaBodyParser());
+    const schema = object({
+      id: number(),
+      name: string().refine(async (v) => {
+        await delay(Math.random() * 10);
+        return v.length > 0;
+      }),
+    });
+    const mw = koaValidate({ body: schema }); // ONE instance, reused for every request below
+    router.post('/echo', mw, (ctx) => {
+      ctx.body = (ctx.state as any).validated.body;
+    });
+    app.use(router.routes());
+
+    const calls = Array.from({ length: 50 }, (_, i) =>
+      request(app.callback()).post('/echo').send({ id: i, name: `name-${i}` })
+    );
+    const results = await Promise.all(calls);
+    results.forEach((res, i) => {
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ id: i, name: `name-${i}` });
+    });
+  });
+
+  it('Hapi: one validate() pre-handler instance, 50 concurrent requests never cross-talk', async () => {
+    const schema = object({
+      id: number(),
+      name: string().refine(async (v) => {
+        await delay(Math.random() * 10);
+        return v.length > 0;
+      }),
+    });
+    const fn = hapiValidate({ body: schema }); // ONE instance, reused for every request below
+    const server = Hapi.server();
+    server.route({
+      method: 'POST',
+      path: '/echo',
+      options: { pre: [{ method: fn, assign: 'validated' }] },
+      handler: (request) => (request.pre as any).validated.body,
+    });
+    try {
+      const calls = Array.from({ length: 50 }, (_, i) =>
+        server.inject({ method: 'POST', url: '/echo', payload: { id: i, name: `name-${i}` } })
+      );
+      const results = await Promise.all(calls);
+      results.forEach((res, i) => {
+        expect(res.statusCode).toBe(200);
+        expect(res.result).toEqual({ id: i, name: `name-${i}` });
+      });
+    } finally {
+      await server.stop();
+    }
+  });
 });
 
 describe('server stress: mixed success/failure concurrency — a wrong response must never land on the wrong request', () => {
@@ -207,6 +270,47 @@ describe('server stress: prototype pollution across all 4 adapters', () => {
       expect(({} as any).polluted).toBeUndefined();
     } finally {
       server.close();
+    }
+  });
+
+  it('Koa: __proto__ in a JSON body is rejected by koa-bodyparser\'s own parser (defense-in-depth BEFORE our middleware even runs) and never pollutes the global Object prototype', async () => {
+    // koa-bodyparser parses JSON via @hapi/bourne, which rejects a literal "__proto__" key with
+    // a SyntaxError at the parsing layer — our validate() middleware never even sees this input.
+    // This is a stronger (earlier) guard than Express/Node's plain JSON.parse + our own
+    // UNSAFE_KEYS stripping, confirmed here rather than assumed.
+    const app = new Koa();
+    app.silent = true; // suppress Koa's default console.error for the expected body-parser rejection below
+    const router = new KoaRouter();
+    app.use(koaBodyParser());
+    const schema = object({ name: string() });
+    router.post('/x', koaValidate({ body: schema }), (ctx) => {
+      ctx.body = (ctx.state as any).validated.body;
+    });
+    app.use(router.routes());
+    const res = await request(app.callback())
+      .post('/x')
+      .set('Content-Type', 'application/json')
+      .send('{"name":"Alice","__proto__":{"polluted":"yes"}}');
+    expect(res.status).toBe(400);
+    expect(({} as any).polluted).toBeUndefined();
+  });
+
+  it('Hapi: __proto__ in a JSON payload is rejected by Hapi\'s own parser (also @hapi/bourne, defense-in-depth BEFORE our pre-handler even runs) and never pollutes the global Object prototype', async () => {
+    const schema = object({ name: string() });
+    const fn = hapiValidate({ body: schema });
+    const server = Hapi.server();
+    server.route({
+      method: 'POST',
+      path: '/x',
+      options: { pre: [{ method: fn, assign: 'validated' }] },
+      handler: (request) => (request.pre as any).validated.body,
+    });
+    try {
+      const res = await server.inject({ method: 'POST', url: '/x', payload: '{"name":"Alice","__proto__":{"polluted":"yes"}}' });
+      expect(res.statusCode).toBe(400);
+      expect(({} as any).polluted).toBeUndefined();
+    } finally {
+      await server.stop();
     }
   });
 });
