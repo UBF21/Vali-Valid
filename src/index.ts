@@ -23,6 +23,9 @@ export { lazy, LazySchema } from './schemas/lazy';
 export { file, FileSchema } from './schemas/file';
 export type { FileLike } from './schemas/file';
 export { image, ImageSchema } from './schemas/image';
+export { symbol, SymbolSchema } from './schemas/symbol';
+export { voidSchema, VoidSchema } from './schemas/void';
+export { never, NeverSchema } from './schemas/never';
 export { preprocess, PreprocessSchema } from './modifiers/preprocess';
 export { coerce } from './coerce/index';
 export { registerValidator, registerValidatorAsync } from './registry/index';
@@ -49,6 +52,9 @@ import * as intersectionMod from './schemas/intersection';
 import * as lazyMod from './schemas/lazy';
 import * as fileMod from './schemas/file';
 import * as imageMod from './schemas/image';
+import * as symbolMod from './schemas/symbol';
+import * as voidMod from './schemas/void';
+import * as neverMod from './schemas/never';
 import * as preprocessMod from './modifiers/preprocess';
 import { coerce as coerceObj } from './coerce/index';
 import * as i18nMod from './i18n/index';
@@ -75,6 +81,9 @@ export const vv = {
   lazy: lazyMod.lazy,
   file: fileMod.file,
   image: imageMod.image,
+  symbol: symbolMod.symbol,
+  void: voidMod.voidSchema,
+  never: neverMod.never,
   preprocess: preprocessMod.preprocess,
   coerce: coerceObj,
   setLocale: i18nMod.setLocale,
