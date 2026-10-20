@@ -80,20 +80,77 @@ describe('queryParams()', () => {
     expect(schema.safeParse({ page: '7' })).toEqual({ success: true, data: { page: 7 } });
   });
 
-  it('a genuinely unparseable numeric string still fails validation with a clean error, not a NaN silently passing', () => {
+  it('a genuinely unparseable numeric string fails with a dedicated invalidQueryParam issue, not the generic field type error', () => {
     const schema = queryParams({ page: number() });
     const r = schema.safeParse({ page: 'not-a-number' });
     expect(r.success).toBe(false);
+    if (!r.success) {
+      expect(r.error.issues[0].code).toBe('invalidQueryParam');
+      expect(r.error.issues[0].path).toEqual(['page']);
+      expect(r.error.issues[0].message).toMatch(/page/i);
+      expect(r.error.issues[0].message).toMatch(/number/i);
+    }
   });
 
-  it('an empty-string value for a number field fails cleanly rather than coercing to 0', () => {
+  it('an empty-string value for a number field fails cleanly with invalidQueryParam rather than coercing to 0', () => {
     const schema = queryParams({ page: number() });
-    expect(schema.safeParse({ page: '' }).success).toBe(false);
+    const r = schema.safeParse({ page: '' });
+    expect(r.success).toBe(false);
+    if (!r.success) expect(r.error.issues[0].code).toBe('invalidQueryParam');
   });
 
-  it('an unrecognized boolean string (not true/false/1/0) fails validation instead of silently passing through as a string', () => {
+  it('an unrecognized boolean string (not true/false/1/0) fails with invalidQueryParam instead of silently passing through as a string', () => {
     const schema = queryParams({ active: boolean() });
-    expect(schema.safeParse({ active: 'yes' }).success).toBe(false);
+    const r = schema.safeParse({ active: 'yes' });
+    expect(r.success).toBe(false);
+    if (!r.success) {
+      expect(r.error.issues[0].code).toBe('invalidQueryParam');
+      expect(r.error.issues[0].message).toMatch(/boolean/i);
+    }
+  });
+
+  it('an unparseable date string fails with invalidQueryParam, naming the field and the expected type', () => {
+    const schema = queryParams({ since: date() });
+    const r = schema.safeParse({ since: 'not-a-date' });
+    expect(r.success).toBe(false);
+    if (!r.success) {
+      expect(r.error.issues[0].code).toBe('invalidQueryParam');
+      expect(r.error.issues[0].message).toMatch(/since/i);
+      expect(r.error.issues[0].message).toMatch(/date/i);
+    }
+  });
+
+  it('a plain string() field never produces an invalidQueryParam issue (no target type to fail against)', () => {
+    const schema = queryParams({ q: string().minLength(3) });
+    const r = schema.safeParse({ q: 'ab' });
+    expect(r.success).toBe(false);
+    if (!r.success) expect(r.error.issues[0].code).not.toBe('invalidQueryParam');
+  });
+
+  it('repeatedKeyStrategy "first" takes the first value for a scalar field fed a repeated key', () => {
+    const schema = queryParams({ sort: string() }, { repeatedKeyStrategy: 'first' });
+    expect(schema.safeParse({ sort: ['asc', 'desc'] })).toEqual({ success: true, data: { sort: 'asc' } });
+  });
+
+  it('repeatedKeyStrategy "last" (the default) takes the last value for a scalar field fed a repeated key', () => {
+    const schema = queryParams({ sort: string() }, { repeatedKeyStrategy: 'last' });
+    expect(schema.safeParse({ sort: ['asc', 'desc'] })).toEqual({ success: true, data: { sort: 'desc' } });
+  });
+
+  it('repeatedKeyStrategy "all" refuses to collapse — passes the full array through, which a scalar field schema correctly rejects', () => {
+    const schema = queryParams({ sort: string() }, { repeatedKeyStrategy: 'all' });
+    const r = schema.safeParse({ sort: ['asc', 'desc'] });
+    expect(r.success).toBe(false);
+  });
+
+  it('repeatedKeyStrategy "all" lets an array()-typed field receive every value as before (unaffected by the strategy)', () => {
+    const schema = queryParams({ tags: string().array() }, { repeatedKeyStrategy: 'all' });
+    expect(schema.safeParse({ tags: ['a', 'b'] })).toEqual({ success: true, data: { tags: ['a', 'b'] } });
+  });
+
+  it('repeatedKeyStrategy defaults to "last" when no options are passed at all (back-compat)', () => {
+    const schema = queryParams({ sort: string() });
+    expect(schema.safeParse({ sort: ['asc', 'desc'] })).toEqual({ success: true, data: { sort: 'desc' } });
   });
 
   it('.refine() chained on the whole queryParams() schema runs correctly (it is a real ObjectSchema)', () => {
