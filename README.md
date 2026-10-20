@@ -251,8 +251,109 @@ Custom/extra locales: `vv.addLocale(code, overrides)`, `vv.extendLocale(code, ov
 | `vali-valid` | The full schema API (this README) |
 | `vali-valid/form` | `FormController` — framework-agnostic form state/validation binding, used by the satellite adapter packages (`vali-valid-react`, `-vue`, `-svelte`, `-angular`) |
 | `vali-valid/compat` | Transitional shim for v3 consumers — see [Migrating from v3](#migrating-from-v3) |
+| `vali-valid/queryparams` | `queryParams()` — query-string validation with implicit string→type coercion. See [Query strings](#query-strings-vali-validqueryparams) |
+| `vali-valid/server/express` | `validate()` — Express middleware. See [Backend validation](#backend-validation-vali-validserver) |
+| `vali-valid/server/fastify` | `validate()` — Fastify `preHandler` hook. See [Backend validation](#backend-validation-vali-validserver) |
+| `vali-valid/server/nest` | `ValiValidPipe` — NestJS `PipeTransform`. See [Backend validation](#backend-validation-vali-validserver) |
+| `vali-valid/server/node` | `withValidation()` — raw Node `http` wrapper. See [Backend validation](#backend-validation-vali-validserver) |
 
 All subpaths ship ESM + CJS dual builds.
+
+---
+
+## Query strings (vali-valid/queryparams)
+
+Query strings are always raw text — `queryParams()` wraps a normal shape with implicit
+string→type coercion, so `number()`/`boolean()`/`date()` fields work without `vv.coerce.*`:
+
+```ts
+import { number, string, boolean } from 'vali-valid';
+import { queryParams, queryParamsFromSearchParams } from 'vali-valid/queryparams';
+
+const Search = queryParams({
+  page: number().int().greaterThanOrEqual(1).default(1), // "3"  -> 3
+  active: boolean().default(true),                        // "false" -> false
+  tags: string().array().optional(),                       // ?tags=a&tags=b -> ['a','b']
+}).strict();
+
+Search.safeParse(req.query); // Express/Fastify/Nest: already the right shape
+Search.safeParse(queryParamsFromSearchParams(new URL(location.href).searchParams)); // browser
+```
+
+A value that doesn't look like the declared type fails with a dedicated `invalidQueryParam`
+issue naming the parameter and the expected type — it never silently coerces to `NaN` or a wrong
+value. A scalar field fed the same key twice (`?sort=asc&sort=desc`) takes the **last** value by
+default; pass `{ repeatedKeyStrategy: 'first' | 'all' }` as queryParams()'s second argument to
+change that (`'all'` refuses to collapse, letting the field's own type check reject the
+multiplicity explicitly).
+
+---
+
+## Backend validation (vali-valid/server)
+
+Four thin adapters over the same schemas — Express, Fastify, NestJS, and raw Node `http` — each
+validating `body`/`query`/`params`/`headers` independently: a source you don't configure is never
+read and never shows up in the error response. On failure, every adapter responds (or throws, for
+Nest) with the same shape: `{ errors: { <source>: { <field>: [<message>, ...] } } }` — exactly
+`ValiValidError.flatten()`'s output, keyed by source.
+
+**Express:**
+```ts
+import { validate } from 'vali-valid/server/express';
+
+app.post('/users', validate({ body: CreateUserDto }), (req, res) => {
+  res.json(req.validated.body); // already parsed/coerced
+});
+```
+
+**Fastify:**
+```ts
+import { validate } from 'vali-valid/server/fastify';
+
+fastify.post('/users', { preHandler: validate({ body: CreateUserDto }) }, (req, reply) => {
+  reply.send(req.validated.body);
+});
+```
+
+**NestJS** — one `ValiValidPipe` per parameter, the idiomatic Nest way:
+```ts
+import { ValiValidPipe } from 'vali-valid/server/nest';
+
+@Post('users')
+create(@Body(new ValiValidPipe(CreateUserDto)) body: vv.infer<typeof CreateUserDto>) {
+  return body;
+}
+```
+`@Headers()` reports Nest's generic `'custom'` metadata type — pass an explicit error key as the
+Pipe's 2nd argument so the error response is keyed under `'headers'` instead of a generic
+fallback: `new ValiValidPipe(HeadersSchema, 'headers')`.
+
+**Raw Node `http`** — no router of its own, so route params are passed in at call time by
+whatever minimal router you use (omit them entirely if you have none):
+```ts
+import { withValidation } from 'vali-valid/server/node';
+
+const server = http.createServer(
+  withValidation({ body: CreateUserDto }, (req, res, validated) => {
+    res.end(JSON.stringify(validated.body));
+  })
+);
+```
+This adapter reads and buffers the request body itself (no framework in front of it to do that),
+capped at 1,000,000 bytes by default — pass `{ maxBodyBytes: N }` as `withValidation()`'s 3rd
+argument to change it. Exceeding the cap responds `413` instead of buffering further.
+
+Validating a query string through any of the 4 adapters composes directly with
+[`queryParams()`](#query-strings-vali-validqueryparams) — pass a `queryParams(...)` schema as the
+`query` source instead of a plain `object(...)` to get string→type coercion:
+```ts
+validate({ query: queryParams({ page: number().int() }) })
+```
+
+Express/Fastify/raw-Node adapters have **zero runtime dependencies** — they never `import` the
+`express`/`fastify` packages, only structurally-typed local interfaces. The NestJS adapter is the
+one exception: `@nestjs/common` is an optional **peerDependency** (never auto-installed) needed
+for the real `PipeTransform` interface.
 
 ---
 
