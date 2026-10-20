@@ -39,10 +39,6 @@ export function createCatchSchema(SchemaClass: typeof SchemaBase) {
         const fb = resolveFallback();
         return fb instanceof Promise ? fb.then(finish) : finish(fb);
       };
-      // The inner schema's `_parse()` may return a Promise (async checks) — see post-ship audit
-      // fix 4. Reading `result.status` on an unresolved Promise is always falsy, so this must
-      // branch on `result instanceof Promise` BEFORE deciding fallback-vs-passthrough.
-      const result = this.inner._parse(input, subCtx);
       const decide = (r: ParseResult<any>) => {
         if (r.status === 'invalid' || subCtx.issues.length > 0) return applyFallback();
         return finish(r);
@@ -55,6 +51,21 @@ export function createCatchSchema(SchemaClass: typeof SchemaBase) {
       // rejection the same as a structural `invalid` result: substitute the fallback instead of
       // letting the rejection escape.
       const onRejected = () => applyFallback();
+      // The inner schema's `_parse()` may return a Promise (async checks) — see post-ship audit
+      // fix 4. Reading `result.status` on an unresolved Promise is always falsy, so this must
+      // branch on `result instanceof Promise` BEFORE deciding fallback-vs-passthrough.
+      //
+      // Round-11 stress test fix: this call itself must be in a try/catch — a SYNCHRONOUS throw
+      // from `inner._parse()` (e.g. a sync `.refine(fn)` whose `fn` throws instead of returning
+      // `false`) previously escaped uncaught, the same defect round-2 already fixed for the async
+      // (rejected-Promise) case above but missed for the plain synchronous one. `onRejected()`'s
+      // fallback substitution is reused here for parity.
+      let result: ParseResult<any> | Promise<ParseResult<any>>;
+      try {
+        result = this.inner._parse(input, subCtx);
+      } catch {
+        return applyFallback();
+      }
       return result instanceof Promise ? result.then(decide, onRejected) : decide(result);
     }
   };
