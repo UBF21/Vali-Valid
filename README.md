@@ -256,6 +256,8 @@ Custom/extra locales: `vv.addLocale(code, overrides)`, `vv.extendLocale(code, ov
 | `vali-valid/server/fastify` | `validate()` — Fastify `preHandler` hook. See [Backend validation](#backend-validation-vali-validserver) |
 | `vali-valid/server/nest` | `ValiValidPipe` — NestJS `PipeTransform`. See [Backend validation](#backend-validation-vali-validserver) |
 | `vali-valid/server/node` | `withValidation()` — raw Node `http` wrapper. See [Backend validation](#backend-validation-vali-validserver) |
+| `vali-valid/server/koa` | `validate()` — Koa middleware. See [Backend validation](#backend-validation-vali-validserver) |
+| `vali-valid/server/hapi` | `validate()` — Hapi `pre`-handler lifecycle method. See [Backend validation](#backend-validation-vali-validserver) |
 
 All subpaths ship ESM + CJS dual builds.
 
@@ -291,11 +293,12 @@ multiplicity explicitly).
 
 ## Backend validation (vali-valid/server)
 
-Four thin adapters over the same schemas — Express, Fastify, NestJS, and raw Node `http` — each
-validating `body`/`query`/`params`/`headers` independently: a source you don't configure is never
-read and never shows up in the error response. On failure, every adapter responds (or throws, for
-Nest) with the same shape: `{ errors: { <source>: { <field>: [<message>, ...] } } }` — exactly
-`ValiValidError.flatten()`'s output, keyed by source.
+Six thin adapters over the same schemas — Express, Fastify, NestJS, Koa, Hapi, and raw Node
+`http` — each validating `body`/`query`/`params`/`headers` independently: a source you don't
+configure is never read and never shows up in the error response. On failure, every adapter
+responds (or throws/short-circuits, for Nest/Hapi) with the same shape:
+`{ errors: { <source>: { <field>: [<message>, ...] } } }` — exactly `ValiValidError.flatten()`'s
+output, keyed by source.
 
 **Express:**
 ```ts
@@ -343,17 +346,42 @@ This adapter reads and buffers the request body itself (no framework in front of
 capped at 1,000,000 bytes by default — pass `{ maxBodyBytes: N }` as `withValidation()`'s 3rd
 argument to change it. Exceeding the cap responds `413` instead of buffering further.
 
-Validating a query string through any of the 4 adapters composes directly with
+**Koa:**
+```ts
+import { validate } from 'vali-valid/server/koa';
+
+router.post('/users', validate({ body: CreateUserDto }), (ctx) => {
+  ctx.body = ctx.state.validated.body; // ctx.state is Koa's own convention for per-request data
+});
+```
+Koa itself doesn't parse the body — add `koa-bodyparser` (or similar) ahead of this middleware,
+same assumption the Express adapter makes about `express.json()`.
+
+**Hapi** — one `pre`-handler entry per route, the idiomatic Hapi way:
+```ts
+import { validate } from 'vali-valid/server/hapi';
+
+server.route({
+  method: 'POST',
+  path: '/users',
+  options: { pre: [{ method: validate({ body: CreateUserDto }), assign: 'validated' }] },
+  handler: (request) => request.pre.validated.body,
+});
+```
+Hapi parses JSON payloads itself — no extra plugin needed, unlike Koa/Express.
+
+Validating a query string through any of the 6 adapters composes directly with
 [`queryParams()`](#query-strings-vali-validqueryparams) — pass a `queryParams(...)` schema as the
 `query` source instead of a plain `object(...)` to get string→type coercion:
 ```ts
 validate({ query: queryParams({ page: number().int() }) })
 ```
 
-Express/Fastify/raw-Node adapters have **zero runtime dependencies** — they never `import` the
-`express`/`fastify` packages, only structurally-typed local interfaces. The NestJS adapter is the
-one exception: `@nestjs/common` is an optional **peerDependency** (never auto-installed) needed
-for the real `PipeTransform` interface.
+Express/Fastify/Koa/Hapi/raw-Node adapters have **zero runtime dependencies** — they never
+`import` the `express`/`fastify`/`koa`/`@hapi/hapi` packages, only structurally-typed local
+interfaces (`@hapi/hapi` is a devDependency, used only to test the Hapi adapter against the real
+framework). The NestJS adapter is the one exception: `@nestjs/common` is an optional
+**peerDependency** (never auto-installed) needed for the real `PipeTransform` interface.
 
 ---
 
