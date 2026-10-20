@@ -238,6 +238,7 @@ import { validate } from '../../server/express';
 import { object } from '../../schemas/object';
 import { string } from '../../schemas/string';
 import { number } from '../../schemas/number';
+import { queryParams } from '../../queryparams/index';
 
 function buildApp() {
   const app = express();
@@ -251,7 +252,12 @@ function buildApp() {
   );
   app.get(
     '/search',
-    validate({ query: object({ page: number().int() }) }),
+    // Query strings are always strings — validateSources() itself does no coercion (it just
+    // calls safeParseAsync on whatever schema you give it). Use queryParams() for the query
+    // source specifically; it wraps each field with string->type coercion. A plain
+    // object({ page: number() }) would correctly reject "3" as a non-number, since plain
+    // number() never coerces strings.
+    validate({ query: queryParams({ page: number().int() }) }),
     (req, res) => {
       res.json((req as any).validated.query);
     }
@@ -420,6 +426,7 @@ import { validate } from '../../server/fastify';
 import { object } from '../../schemas/object';
 import { string } from '../../schemas/string';
 import { number } from '../../schemas/number';
+import { queryParams } from '../../queryparams/index';
 
 function buildApp() {
   const app = Fastify();
@@ -432,7 +439,10 @@ function buildApp() {
   );
   app.get(
     '/search',
-    { preHandler: validate({ query: object({ page: number().int() }) }) },
+    // Query strings are always strings — validateSources() does no coercion on its own. Use
+    // queryParams() for the query source so "3" coerces to 3; a plain object({ page: number() })
+    // would correctly reject every query string, since plain number() never coerces.
+    { preHandler: validate({ query: queryParams({ page: number().int() }) }) },
     (req, reply) => {
       reply.send((req as any).validated.query);
     }
@@ -467,7 +477,7 @@ describe('vali-valid/server/fastify', () => {
     const res = await app.inject({ method: 'GET', url: '/search?page=abc' });
     expect(res.statusCode).toBe(400);
     expect(res.json()).toEqual({
-      errors: { query: { page: ['Expected number, received string.'] } },
+      errors: { query: { page: ['Query parameter "page" must be a valid number.'] } },
     });
   });
 });
@@ -803,6 +813,7 @@ import { withValidation } from '../../server/node';
 import { object } from '../../schemas/object';
 import { string } from '../../schemas/string';
 import { number } from '../../schemas/number';
+import { queryParams } from '../../queryparams/index';
 
 let server: http.Server | undefined;
 
@@ -886,7 +897,9 @@ describe('vali-valid/server/node', () => {
 
   it('validates query (parsed from the URL, no body needed) independently of body/params', async () => {
     const port = await listen(
-      withValidation({ query: object({ page: number().int() }) }, (req, res, validated) => {
+      // Query strings are always strings — validateSources() does no coercion on its own. Use
+      // queryParams() for the query source so "3" coerces to 3.
+      withValidation({ query: queryParams({ page: number().int() }) }, (req, res, validated) => {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify(validated.query));
       })
