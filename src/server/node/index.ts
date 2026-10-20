@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { parse as parseUrl } from 'node:url';
 import { validateSources, type ValidationSources } from '../core';
+import { queryParamsFromSearchParams } from '../../queryparams/index';
 
 /** Reads and JSON-parses `req`'s body stream. Resolves `undefined` for an empty body (no
  * Content-Length / zero bytes) — the configured schema's own required/optional semantics decide
@@ -61,7 +61,7 @@ export function withValidation(
         return;
       }
     }
-    const query = sources.query ? parseUrl(req.url ?? '', true).query : undefined;
+    const query = sources.query ? queryParamsFromSearchParams(new URL(req.url ?? '/', 'http://localhost').searchParams) : undefined;
     const outcome = await validateSources(sources, { body, query, params, headers: req.headers });
     if (!outcome.success) {
       sendJson(res, 400, { errors: outcome.errors });
