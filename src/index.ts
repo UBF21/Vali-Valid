@@ -29,6 +29,7 @@ export { never, NeverSchema } from './schemas/never';
 export { functionSchema, FunctionSchema } from './schemas/function';
 export { instanceOf, InstanceOfSchema } from './schemas/instance-of';
 export { promise, PromiseSchema } from './schemas/promise';
+export { codec, CodecSchema } from './schemas/codec';
 export { preprocess, PreprocessSchema } from './modifiers/preprocess';
 export { coerce } from './coerce/index';
 export { registerValidator, registerValidatorAsync } from './registry/index';
@@ -61,6 +62,7 @@ import * as neverMod from './schemas/never';
 import * as functionMod from './schemas/function';
 import * as instanceOfMod from './schemas/instance-of';
 import * as promiseMod from './schemas/promise';
+import * as codecMod from './schemas/codec';
 import * as preprocessMod from './modifiers/preprocess';
 import { coerce as coerceObj } from './coerce/index';
 import * as i18nMod from './i18n/index';
@@ -93,6 +95,7 @@ export const vv = {
   function: functionMod.functionSchema,
   instanceof: instanceOfMod.instanceOf,
   promise: promiseMod.promise,
+  codec: codecMod.codec,
   preprocess: preprocessMod.preprocess,
   coerce: coerceObj,
   setLocale: i18nMod.setLocale,
