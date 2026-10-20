@@ -2,7 +2,7 @@ import { defineConfig } from 'tsup';
 
 export default defineConfig([
     {
-        entry: { index: 'src/index.ts', form: 'src/form/index.ts', compat: 'src/compat/index.ts', queryparams: 'src/queryparams/index.ts', 'server-express': 'src/server/express/index.ts' },
+        entry: { index: 'src/index.ts', form: 'src/form/index.ts', compat: 'src/compat/index.ts', queryparams: 'src/queryparams/index.ts', 'server-express': 'src/server/express/index.ts', 'server-fastify': 'src/server/fastify/index.ts' },
         outDir: 'dist/esm',
         format: ['esm'],
         dts: true,
@@ -13,7 +13,7 @@ export default defineConfig([
         treeshake: true,
     },
     {
-        entry: { index: 'src/index.ts', form: 'src/form/index.ts', compat: 'src/compat/index.ts', queryparams: 'src/queryparams/index.ts', 'server-express': 'src/server/express/index.ts' },
+        entry: { index: 'src/index.ts', form: 'src/form/index.ts', compat: 'src/compat/index.ts', queryparams: 'src/queryparams/index.ts', 'server-express': 'src/server/express/index.ts', 'server-fastify': 'src/server/fastify/index.ts' },
         outDir: 'dist/cjs',
         format: ['cjs'],
         dts: true,

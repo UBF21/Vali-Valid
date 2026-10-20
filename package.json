@@ -45,6 +45,14 @@
         "types": "./dist/cjs/server-express.d.ts",
         "default": "./dist/cjs/server-express.js"
       }
+    },
+    "./server/fastify": {
+      "types": "./dist/esm/server-fastify.d.mts",
+      "import": "./dist/esm/server-fastify.mjs",
+      "require": {
+        "types": "./dist/cjs/server-fastify.d.ts",
+        "default": "./dist/cjs/server-fastify.js"
+      }
     }
   },
   "files": [
@@ -94,6 +102,7 @@
     "@types/supertest": "^7.2.1",
     "@vitest/coverage-v8": "^5.0.5",
     "express": "^5.3.0",
+    "fastify": "^5.12.7",
     "size-limit": "^14.2.0",
     "supertest": "^7.3.1",
     "tinybench": "^6.2.2",
