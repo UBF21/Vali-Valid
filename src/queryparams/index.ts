@@ -1,9 +1,6 @@
 import { Schema } from '../core/schema';
 import { INVALID } from '../core/types';
 import { object, ObjectSchema, type Shape } from '../schemas/object';
-import { NumberSchema } from '../schemas/number';
-import { BooleanSchema } from '../schemas/boolean';
-import { DateSchema } from '../schemas/date';
 import type { ParseContext } from '../core/context';
 import type { ParseResult } from '../core/types';
 
@@ -61,13 +58,26 @@ function coerceDateString(raw: string): CoerceOutcome {
   return Number.isNaN(d.getTime()) ? { ok: false, expected: 'date' } : { ok: true, value: d };
 }
 
+// `instanceof` can't be used here: `queryParams()` is published as its own bundled subpath
+// (`vali-valid/queryparams`), separate from the main `vali-valid` entry that `number()`/
+// `boolean()`/`date()` are typically imported from. Each published bundle carries its OWN copy
+// of these classes (tsup builds every entry independently), so `leaf instanceof NumberSchema`
+// silently returns false for a `leaf` built from a DIFFERENT bundle's `NumberSchema` — coercion
+// would then quietly never run instead of throwing, the worst kind of cross-bundle bug. A
+// constructor-name check survives the bundle boundary (the class is still named `NumberSchema`
+// wherever it was built) — same convention this codebase already uses for detecting an async
+// function via `fn.constructor.name === 'AsyncFunction'` in `core/schema.ts`'s `.refine()`.
+function leafIsInstanceOf(leaf: unknown, className: string): boolean {
+  return typeof leaf === 'object' && leaf !== null && leaf.constructor?.name === className;
+}
+
 /** Coerces a single raw query string toward `leaf`'s declared type — number/boolean/Date — or
  * passes it through unchanged for anything else (including `string()` itself, and any already-
  * `coerce` schema, which already knows how to coerce a string on its own). */
 function coerceScalar(raw: string, leaf: unknown): CoerceOutcome {
-  if (leaf instanceof NumberSchema) return coerceNumberString(raw);
-  if (leaf instanceof BooleanSchema) return coerceBooleanString(raw);
-  if (leaf instanceof DateSchema) return coerceDateString(raw);
+  if (leafIsInstanceOf(leaf, 'NumberSchema') || leafIsInstanceOf(leaf, 'CoerceNumberSchema')) return coerceNumberString(raw);
+  if (leafIsInstanceOf(leaf, 'BooleanSchema')) return coerceBooleanString(raw);
+  if (leafIsInstanceOf(leaf, 'DateSchema') || leafIsInstanceOf(leaf, 'CoerceDateSchema')) return coerceDateString(raw);
   return { ok: true, value: raw };
 }
 

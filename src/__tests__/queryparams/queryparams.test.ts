@@ -5,6 +5,9 @@ import { number } from '../../schemas/number';
 import { boolean } from '../../schemas/boolean';
 import { date } from '../../schemas/date';
 import { coerce } from '../../coerce/index';
+import { Schema } from '../../core/schema';
+import { INVALID, valid } from '../../core/types';
+import type { ParseContext } from '../../core/context';
 
 describe('queryParams()', () => {
   it('implicitly coerces a plain number() field from the raw query string, no vv.coerce needed', () => {
@@ -209,5 +212,28 @@ describe('queryParams()', () => {
       success: true,
       data: { page: 2, pageSize: 20, tags: ['urgent', 'bug'], includeArchived: false },
     });
+  });
+
+  // Regression: when `vali-valid/queryparams` is published as its own bundled subpath (separate
+  // from the main `vali-valid` entry `number()`/`boolean()`/`date()` are normally imported from),
+  // each bundle carries its OWN copy of these schema classes — `leaf instanceof NumberSchema`
+  // would silently return false for a `leaf` built from a different bundle's `NumberSchema`,
+  // quietly disabling coercion instead of erroring. Simulated here with a locally-defined class
+  // that is genuinely NOT the imported `NumberSchema` (different reference) but shares its name —
+  // exactly the shape of two independent bundles' copies of the same source class.
+  it('coerces correctly even when the field schema is a different class instance sharing the same name (cross-bundle scenario)', () => {
+    class NumberSchema extends Schema<number> {
+      _parse(input: unknown, ctx: ParseContext) {
+        if (typeof input !== 'number') {
+          ctx.addIssue({ code: 'invalid_type', message: 'Expected number' });
+          return INVALID;
+        }
+        return valid(input);
+      }
+    }
+    const fakeNumberField = new NumberSchema();
+    expect(fakeNumberField).not.toBeInstanceOf(number().constructor);
+    const schema = queryParams({ page: fakeNumberField });
+    expect(schema.safeParse({ page: '3' })).toEqual({ success: true, data: { page: 3 } });
   });
 });
