@@ -3,6 +3,7 @@ import { Schema } from '../../core/schema';
 import { valid, INVALID } from '../../core/types';
 import type { ParseContext } from '../../core/context';
 import { coerce } from '../../coerce/index';
+import { number } from '../../schemas/number';
 
 class TestNumber extends Schema<number> {
   _parse(input: unknown, ctx: ParseContext) {
@@ -112,5 +113,23 @@ describe('default()/catch() wrappers', () => {
     });
     const s = inner.catch(-1);
     expect(s.safeParse(5)).toEqual({ success: true, data: -1 });
+  });
+
+  // round-11 stress test: catch()'s own doc says "if parsing input fails for ANY reason, fallback
+  // is substituted" — round 2 already fixed this for an inner schema that REJECTS (async throw),
+  // but the plain SYNCHRONOUS throw case (e.g. a sync `.refine(fn)` whose `fn` throws instead of
+  // returning `false`) was never wrapped in a try/catch at all, so it escaped uncaught instead of
+  // falling back — contradicting the documented contract.
+  it('catch() substitutes the fallback when the inner schema throws synchronously (not just returns invalid)', () => {
+    const inner = number().refine(() => { throw new Error('boom-sync'); });
+    const s = inner.catch(-1);
+    expect(s.safeParse(5)).toEqual({ success: true, data: -1 });
+    expect(() => s.safeParse(5)).not.toThrow();
+  });
+
+  it('catch(x).refine() still runs against the fallback substituted after a synchronous inner throw', () => {
+    const inner = number().refine(() => { throw new Error('boom-sync'); });
+    const s = inner.catch(-1).refine((v) => v >= 0, 'must be non-negative');
+    expect(s.safeParse(5).success).toBe(false); // fallback -1 fails the outer refine
   });
 });
