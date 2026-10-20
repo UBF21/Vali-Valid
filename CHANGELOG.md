@@ -3,6 +3,55 @@
 All notable changes to vali-valid are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
+## [4.1.0] — 2026-10-20
+
+### Added
+- `vali-valid/queryparams` — `queryParams(shape, options?)` (F11 from the deferred-features
+  roadmap): validates a raw query-string object (`URLSearchParams`-derived or a framework's
+  `req.query`) with implicit string→type coercion for `number()`/`boolean()`/`date()` fields, no
+  `vv.coerce.*` required. A value that doesn't look like the declared type fails with a dedicated
+  `invalidQueryParam` issue naming the parameter and the expected type. `repeatedKeyStrategy`
+  option (`'last'` default | `'first'` | `'all'`) controls how a scalar field fed the same query
+  key twice resolves. `queryParamsFromSearchParams()` converts a real `URLSearchParams` into the
+  shape `queryParams()` expects.
+- `vali-valid/server` — six new subpaths (`/server/express`, `/server/fastify`, `/server/nest`,
+  `/server/koa`, `/server/hapi`, `/server/node`) adding backend middleware/pipe adapters over the
+  same schemas: `body`/`query`/`params`/`headers` validate independently (an unconfigured source
+  is never read and never appears in the error response), all six sharing the same
+  `{ errors: { <source>: { <field>: [...] } } }` shape (`ValiValidError.flatten()`'s output, keyed
+  by source). Express/Fastify/Koa/Hapi/raw-Node adapters have zero runtime dependencies; the Nest
+  adapter is the one exception, with `@nestjs/common` as an optional peerDependency. The raw Node
+  adapter also reads and JSON-parses the request body itself (no framework in front of it to do
+  that), capped at 1,000,000 bytes by default via a configurable `maxBodyBytes` option.
+- `FormController.validateFieldAsync()` / `.validateAllAsync()` — async counterparts of
+  `validateField()`/`validateAll()` for schemas with async rules (`.refine(async fn)`, async
+  `.when()` predicates, etc.).
+- `vali-valid/form`'s `createStaleGuard()` — suppresses a stale async validation result once a
+  newer call on the same guard has superseded it (the classic "two fast keystrokes, the slower
+  one resolves last" race in on-blur/on-change field validation).
+
+### Fixed
+- Dozens of async-correctness bugs surfaced by adversarial stress-testing across every modifier
+  and container schema: `.catch()` not handling an async rejection or (separately) a synchronous
+  throw from its inner schema; `.superRefine()`/`.refine()` silently dropping an async validator
+  function; `.transform()`/`.pipe()`/`.preprocess()`/`.when()` silently skipping checks chained
+  onto the wrapper itself; `record()`'s async key await running outside its own `try/finally`;
+  `lazy()` clobbering a wrapper-level async flag; `object()`'s `pick()`/`omit()`/`extend()`/
+  `merge()`/`partial()` derivation losing the `_hasAsync` flag; `boolean()`/`bigint()`/`date()`
+  missing the async-check branch entirely; `default()`'s async factory handing a raw unresolved
+  `Promise` to the inner schema instead of awaiting it first.
+- `vali-valid/compat`'s `ValiValid.validateSync()` silently dropped a required field from its
+  per-field error map when that field was entirely absent from the input object (not just empty)
+  — it now reports it correctly.
+- `vali-valid/queryparams`'s leaf-type detection (deciding whether to coerce a field toward
+  `number`/`boolean`/`Date`) used `instanceof`, which silently stopped working whenever
+  `queryParams()` and `number()`/`boolean()`/`date()` were imported from two different published
+  subpath bundles (`vali-valid/queryparams` vs. the main `vali-valid` entry) — each tsup entry
+  bundles its own private copy of every schema class, so `instanceof` never matched across that
+  boundary. Switched to a constructor-name check, which survives it.
+- `vali-valid/server/node`'s query-string parsing used the deprecated `node:url` `parse()`
+  (Node's `DEP0169`); replaced with the global `URL` class.
+
 ## [4.0.0] — 2026-10-16
 
 ### Added
