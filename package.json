@@ -29,6 +29,14 @@
         "types": "./dist/cjs/compat.d.ts",
         "default": "./dist/cjs/compat.js"
       }
+    },
+    "./queryparams": {
+      "types": "./dist/esm/queryparams.d.mts",
+      "import": "./dist/esm/queryparams.mjs",
+      "require": {
+        "types": "./dist/cjs/queryparams.d.ts",
+        "default": "./dist/cjs/queryparams.js"
+      }
     }
   },
   "files": [
