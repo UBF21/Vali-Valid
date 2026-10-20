@@ -1,14 +1,31 @@
+import { Schema } from '../core/schema';
+import { INVALID } from '../core/types';
 import { object, ObjectSchema, type Shape } from '../schemas/object';
-import { preprocess } from '../modifiers/preprocess';
 import { NumberSchema } from '../schemas/number';
 import { BooleanSchema } from '../schemas/boolean';
 import { DateSchema } from '../schemas/date';
+import type { ParseContext } from '../core/context';
+import type { ParseResult } from '../core/types';
 
 /** The shape every query-string parsing layer (raw `URLSearchParams`, Express's `req.query`,
  * Node's `url.parse(...).query`) ultimately boils down to: every value is a string, OR an array
  * of strings when the same key appeared more than once. */
 export type RawQueryValue = string | string[] | undefined;
 export type RawQuery = Record<string, RawQueryValue>;
+
+/** How to resolve a scalar (non-`array()`) field fed more than one value for the same query key
+ * (e.g. `?sort=asc&sort=desc`). `array()`-typed fields are never affected by this — they always
+ * receive every value, regardless of strategy.
+ * - `'last'` (default): takes the last value — the common HTTP/Express convention.
+ * - `'first'`: takes the first value.
+ * - `'all'`: refuses to collapse — passes every coerced value through as an array, which a
+ *   scalar field's own type check then correctly rejects. Use this when receiving more than one
+ *   value for a scalar param should be a hard validation error instead of silently picked. */
+export type RepeatedKeyStrategy = 'last' | 'first' | 'all';
+
+export interface QueryParamsOptions {
+  repeatedKeyStrategy?: RepeatedKeyStrategy;
+}
 
 /** Follows the `.inner`/`.item` chain every modifier (`optional`/`nullable`/`nullish`/`default`/
  * `catch`) and `ArraySchema` expose publicly, to find the real leaf schema a query value should
@@ -25,47 +42,80 @@ function unwrap(schema: unknown): { leaf: unknown; isArray: boolean } {
   return { leaf: current, isArray: false };
 }
 
-function coerceNumberString(raw: string): unknown {
-  if (raw === '') return raw;
+type CoerceOutcome = { ok: true; value: unknown } | { ok: false; expected: string };
+
+function coerceNumberString(raw: string): CoerceOutcome {
+  if (raw === '') return { ok: false, expected: 'number' };
   const n = Number(raw);
-  return Number.isNaN(n) ? raw : n;
+  return Number.isNaN(n) ? { ok: false, expected: 'number' } : { ok: true, value: n };
 }
 
-function coerceBooleanString(raw: string): unknown {
-  if (raw === 'true' || raw === '1') return true;
-  if (raw === 'false' || raw === '0') return false;
-  return raw;
+function coerceBooleanString(raw: string): CoerceOutcome {
+  if (raw === 'true' || raw === '1') return { ok: true, value: true };
+  if (raw === 'false' || raw === '0') return { ok: true, value: false };
+  return { ok: false, expected: 'boolean (true/false/1/0)' };
 }
 
-function coerceDateString(raw: string): unknown {
+function coerceDateString(raw: string): CoerceOutcome {
   const d = new Date(raw);
-  return Number.isNaN(d.getTime()) ? raw : d;
+  return Number.isNaN(d.getTime()) ? { ok: false, expected: 'date' } : { ok: true, value: d };
 }
 
 /** Coerces a single raw query string toward `leaf`'s declared type — number/boolean/Date — or
- * leaves it as a string for anything else (including `string()` itself, and any already-`coerce`
- * schema, which already knows how to coerce a string on its own). An input that doesn't actually
- * look like the target type is left AS A STRING rather than forced (e.g. `Number('abc')` is never
- * silently handed through as `NaN`) — the field's own type-check then reports a clean
- * `invalid_type`/coercion error instead of a confusing downstream failure. */
-function coerceScalar(raw: string, leaf: unknown): unknown {
+ * passes it through unchanged for anything else (including `string()` itself, and any already-
+ * `coerce` schema, which already knows how to coerce a string on its own). */
+function coerceScalar(raw: string, leaf: unknown): CoerceOutcome {
   if (leaf instanceof NumberSchema) return coerceNumberString(raw);
   if (leaf instanceof BooleanSchema) return coerceBooleanString(raw);
   if (leaf instanceof DateSchema) return coerceDateString(raw);
-  return raw;
+  return { ok: true, value: raw };
 }
 
-function normalizeField(raw: RawQueryValue, fieldSchema: unknown): unknown {
-  if (raw === undefined) return undefined;
-  const { leaf, isArray } = unwrap(fieldSchema);
-  const values = Array.isArray(raw) ? raw : [raw];
-  const coerced = values.map((v) => coerceScalar(v, leaf));
-  if (isArray) return coerced;
-  // A scalar field fed multiple values (the same query key repeated) takes the LAST one — the
-  // common HTTP/Express convention.
-  // ponytail: last-wins is the simplest correct default; add a `.firstWins()`/collect-all escape
-  // hatch here if a real caller needs different repeated-key semantics.
-  return coerced[coerced.length - 1];
+function resolveMultiplicity(coerced: unknown[], isArray: boolean, strategy: RepeatedKeyStrategy): unknown {
+  if (isArray || strategy === 'all') return coerced;
+  return strategy === 'first' ? coerced[0] : coerced[coerced.length - 1];
+}
+
+/** Per-field wrapper: coerces the raw query value(s) toward `fieldSchema`'s leaf type, reports a
+ * dedicated `invalidQueryParam` issue (naming the param and the expected type) when a value
+ * doesn't actually look like that type, resolves scalar-vs-repeated-key multiplicity per
+ * `strategy`, then delegates to `fieldSchema._parse()` for the real validation (so `.optional()`/
+ * `.default()`/`.refine()`/etc. on the field all keep working unchanged). Needs direct `ctx`
+ * access for the custom issue, which is why this is a bespoke `Schema` subclass rather than a
+ * `preprocess()` wrapper (whose callback has no `ctx` parameter). */
+class QueryFieldSchema<O> extends Schema<O, unknown> {
+  constructor(
+    private fieldSchema: Schema<O, any>,
+    private leaf: unknown,
+    private isArray: boolean,
+    private strategy: RepeatedKeyStrategy
+  ) {
+    super();
+    this._hasAsyncFlag = fieldSchema._hasAsync;
+  }
+
+  // Declared return type stays sync-only (`ParseResult<O>`) even though `fieldSchema._parse()`
+  // may actually return a Promise for an async field — same "lie about the type, cast at the
+  // return site" convention every schema in this codebase follows (see string.ts's `_parse()`
+  // comment); `parseAsync()`/`safeParseAsync()` already await it regardless.
+  _parse(input: unknown, ctx: ParseContext): ParseResult<O> {
+    if (input === undefined) {
+      return this.fieldSchema._parse(undefined, ctx) as unknown as ParseResult<O>;
+    }
+    const values = Array.isArray(input) ? input : [input];
+    const coerced: unknown[] = [];
+    for (const raw of values) {
+      const outcome = coerceScalar(raw as string, this.leaf);
+      if (!outcome.ok) {
+        const paramName = ctx.path[ctx.path.length - 1];
+        ctx.addIssue({ code: 'invalidQueryParam', message: `Query parameter "${paramName}" must be a valid ${outcome.expected}.` });
+        return INVALID as ParseResult<O>;
+      }
+      coerced.push(outcome.value);
+    }
+    const resolved = resolveMultiplicity(coerced, this.isArray, this.strategy);
+    return this.fieldSchema._parse(resolved, ctx) as unknown as ParseResult<O>;
+  }
 }
 
 /**
@@ -73,10 +123,12 @@ function normalizeField(raw: RawQueryValue, fieldSchema: unknown): unknown {
  * string[] | undefined>`, e.g. `URLSearchParams`-derived or a framework's `req.query`) against
  * `shape`, with implicit coercion per field — `number()`/`boolean()`/`date()` fields are coerced
  * from their raw string form automatically, with NO need to write `vv.coerce.number()` yourself
- * (though an explicit `coerce.*` schema still works unchanged). A single occurrence of a
- * repeated-capable key (`tags: string().array()`) is wrapped into a one-element array; a scalar
- * field fed multiple values takes the last one. Returns a real `ObjectSchema`, so `.strict()`,
- * `.refine()`, `.safeParseAsync()`, etc. all chain normally afterward.
+ * (though an explicit `coerce.*` schema still works unchanged). A value that doesn't actually
+ * look like the declared type fails with a dedicated `invalidQueryParam` issue naming the param
+ * and the expected type, instead of the inner schema's generic type error. A single occurrence of
+ * an `array()`-typed key is wrapped into a one-element array; a scalar field fed a repeated key is
+ * resolved per `options.repeatedKeyStrategy` (default `'last'`). Returns a real `ObjectSchema`, so
+ * `.strict()`, `.refine()`, `.safeParseAsync()`, etc. all chain normally afterward.
  *
  * ```ts
  * const Search = queryParams({
@@ -86,11 +138,13 @@ function normalizeField(raw: RawQueryValue, fieldSchema: unknown): unknown {
  * Search.safeParse(queryParamsFromSearchParams(new URLSearchParams(location.search)));
  * ```
  */
-export function queryParams<S extends Shape>(shape: S): ObjectSchema<S> {
+export function queryParams<S extends Shape>(shape: S, options?: QueryParamsOptions): ObjectSchema<S> {
+  const strategy = options?.repeatedKeyStrategy ?? 'last';
   const wrapped: Shape = {};
   for (const key of Object.keys(shape)) {
     const fieldSchema = shape[key];
-    wrapped[key] = preprocess((input) => normalizeField(input as RawQueryValue, fieldSchema), fieldSchema);
+    const { leaf, isArray } = unwrap(fieldSchema);
+    wrapped[key] = new QueryFieldSchema(fieldSchema, leaf, isArray, strategy);
   }
   return object(wrapped) as unknown as ObjectSchema<S>;
 }
