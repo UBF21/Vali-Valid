@@ -58,4 +58,30 @@ describe('vali-valid/server/express', () => {
     expect(res.status).toBe(400);
     expect(res.body).toEqual({ errors: { params: { id: ['The field must have at least 5 characters.'] } } });
   });
+
+  it('an unconfigured source is never READ off req at all, not just discarded after reading', async () => {
+    const touched: string[] = [];
+    const makeTrackedReq = (configured: 'body' | 'query') => {
+      const req: any = {};
+      for (const key of ['body', 'query', 'params', 'headers']) {
+        Object.defineProperty(req, key, {
+          get() {
+            touched.push(key);
+            if (key === configured) return { name: 'Alice' };
+            throw new Error(`${key} should never be read — it was not configured`);
+          },
+        });
+      }
+      return req;
+    };
+
+    const mw = validate({ body: object({ name: string() }) });
+    const req = makeTrackedReq('body');
+    let nextCalled = false;
+    await mw(req, { status: () => ({ json: () => {} }) } as any, () => {
+      nextCalled = true;
+    });
+    expect(nextCalled).toBe(true);
+    expect(touched).toEqual(['body']);
+  });
 });

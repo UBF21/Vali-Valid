@@ -58,4 +58,48 @@ describe('vali-valid/server/fastify', () => {
       errors: { query: { page: ['Query parameter "page" must be a valid number.'] } },
     });
   });
+
+  it('an unconfigured source is never READ off request at all, not just discarded after reading', async () => {
+    const touched: string[] = [];
+    const request: any = {};
+    for (const key of ['body', 'query', 'params', 'headers']) {
+      Object.defineProperty(request, key, {
+        get() {
+          touched.push(key);
+          if (key === 'body') return { name: 'Alice' };
+          throw new Error(`${key} should never be read — it was not configured`);
+        },
+      });
+    }
+    const mw = validate({ body: object({ name: string() }) });
+    let sentBody: unknown;
+    const reply: any = { status: () => reply, send: (b: unknown) => { sentBody = b; } };
+    await mw(request, reply);
+    expect(sentBody).toBeUndefined();
+    expect(request.validated).toEqual({ body: { name: 'Alice' } });
+    expect(touched).toEqual(['body']);
+  });
+
+  it('configuring params and headers together validates both independently of body/query', async () => {
+    const app = Fastify();
+    app.get(
+      '/users/:id',
+      {
+        preHandler: validate({
+          params: object({ id: string().minLength(5) }),
+          headers: object({ 'x-api-key': string().minLength(5) }),
+        }),
+      },
+      (req, reply) => {
+        reply.send((req as any).validated);
+      }
+    );
+    const ok = await app.inject({ method: 'GET', url: '/users/abcde', headers: { 'x-api-key': 'secret' } });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json()).toEqual({ params: { id: 'abcde' }, headers: { 'x-api-key': 'secret' } });
+
+    const badParams = await app.inject({ method: 'GET', url: '/users/ab', headers: { 'x-api-key': 'secret' } });
+    expect(badParams.statusCode).toBe(400);
+    expect(badParams.json().errors.params).toBeDefined();
+  });
 });

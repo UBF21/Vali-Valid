@@ -34,7 +34,14 @@ export type NextFunction = (err?: unknown) => void;
  */
 export function validate(sources: ValidationSources) {
   return async function (req: ExpressLikeRequest, res: ExpressLikeResponse, next: NextFunction): Promise<void> {
-    const raw = { body: req.body, query: req.query, params: req.params, headers: req.headers };
+    // Reads only the properties for CONFIGURED sources — an unconfigured source is never
+    // accessed on `req` at all, not just discarded after reading (see round-9-style stress
+    // testing: "never touched" should hold even for a req whose unconfigured getters throw).
+    const raw: Record<string, unknown> = {};
+    if (sources.body) raw.body = req.body;
+    if (sources.query) raw.query = req.query;
+    if (sources.params) raw.params = req.params;
+    if (sources.headers) raw.headers = req.headers;
     const outcome = await validateSources(sources, raw);
     if (!outcome.success) {
       res.status(400).json({ errors: outcome.errors });

@@ -32,7 +32,13 @@ export interface FastifyLikeReply {
  */
 export function validate(sources: ValidationSources) {
   return async function (request: FastifyLikeRequest, reply: FastifyLikeReply): Promise<void> {
-    const raw = { body: request.body, query: request.query, params: request.params, headers: request.headers };
+    // Reads only the properties for CONFIGURED sources — see the Express adapter's matching
+    // comment for why this matters beyond "discard the unused value afterward."
+    const raw: Record<string, unknown> = {};
+    if (sources.body) raw.body = request.body;
+    if (sources.query) raw.query = request.query;
+    if (sources.params) raw.params = request.params;
+    if (sources.headers) raw.headers = request.headers;
     const outcome = await validateSources(sources, raw);
     if (!outcome.success) {
       reply.status(400).send({ errors: outcome.errors });

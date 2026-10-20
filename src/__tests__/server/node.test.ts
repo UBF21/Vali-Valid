@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import * as http from 'node:http';
+import { EventEmitter } from 'node:events';
 import { withValidation } from '../../server/node';
 import { object } from '../../schemas/object';
 import { string } from '../../schemas/string';
@@ -51,6 +52,26 @@ describe('vali-valid/server/node', () => {
     const res = await request(port, { method: 'POST', path: '/', body: { email: 'a@b.com' } });
     expect(res.status).toBe(200);
     expect(res.json).toEqual({ email: 'a@b.com' });
+  });
+
+  it('a completely empty body (zero bytes) resolves to undefined, letting the schema\'s own required/optional semantics decide', async () => {
+    const port = await listen(
+      withValidation({ body: object({ name: string() }).optional() as any }, (req, res, validated) => {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ body: validated.body ?? null }));
+      })
+    );
+    const res = await new Promise<{ status: number; json: any }>((resolve, reject) => {
+      const req = http.request({ port, method: 'POST', path: '/' }, (response) => {
+        let raw = '';
+        response.on('data', (c) => (raw += c));
+        response.on('end', () => resolve({ status: response.statusCode ?? 0, json: raw ? JSON.parse(raw) : undefined }));
+      });
+      req.on('error', reject);
+      req.end(); // no body written at all
+    });
+    expect(res.status).toBe(200);
+    expect(res.json).toEqual({ body: null });
   });
 
   it('rejects an invalid body with 400 and the flattened error shape', async () => {
@@ -111,5 +132,77 @@ describe('vali-valid/server/node', () => {
     const res = await request(port, { method: 'GET', path: '/' });
     expect(res.status).toBe(400);
     expect(res.json).toEqual({ errors: { params: { id: ['The field must have at least 5 characters.'] } } });
+  });
+
+  it('a body exceeding maxBodyBytes is rejected with 413 instead of being buffered without limit', async () => {
+    const port = await listen(
+      withValidation(
+        { body: object({ big: string() }) },
+        (req, res, validated) => {
+          res.writeHead(200);
+          res.end('should not reach here');
+        },
+        { maxBodyBytes: 50 }
+      )
+    );
+    const res = await request(port, { method: 'POST', path: '/', body: { big: 'x'.repeat(100) } });
+    expect(res.status).toBe(413);
+    expect(res.json).toEqual({ errors: { body: { '': ['Request body exceeds the maximum allowed size.'] } } });
+  });
+
+  it('a body within the default maxBodyBytes (no options passed) is accepted normally', async () => {
+    const port = await listen(
+      withValidation({ body: object({ name: string() }) }, (req, res, validated) => {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(validated.body));
+      })
+    );
+    const res = await request(port, { method: 'POST', path: '/', body: { name: 'Alice' } });
+    expect(res.status).toBe(200);
+    expect(res.json).toEqual({ name: 'Alice' });
+  });
+
+  it('the server stays alive and answers a normal request after rejecting an oversized one', async () => {
+    const port = await listen(
+      withValidation(
+        { body: object({ big: string() }) },
+        (req, res, validated) => {
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify(validated.body));
+        },
+        { maxBodyBytes: 50 }
+      )
+    );
+    const rejected = await request(port, { method: 'POST', path: '/', body: { big: 'x'.repeat(100) } });
+    expect(rejected.status).toBe(413);
+    const ok = await request(port, { method: 'POST', path: '/', body: { big: 'ok' } });
+    expect(ok.status).toBe(200);
+  });
+
+  it('an unconfigured headers source is never READ off req, even though it exists on every real IncomingMessage', async () => {
+    class FakeReq extends EventEmitter {
+      url = '/';
+    }
+    const fakeReq = new FakeReq();
+    const req = fakeReq as unknown as http.IncomingMessage;
+    let headersTouched = false;
+    Object.defineProperty(req, 'headers', {
+      get() {
+        headersTouched = true;
+        throw new Error('headers should never be read — it was not configured');
+      },
+    });
+    const wrapped = withValidation({ body: object({ name: string() }) }, (r, res, validated) => {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(validated.body));
+    });
+    let sent = '';
+    const fakeRes = { writeHead: () => {}, end: (s: string) => { sent = s; } } as unknown as http.ServerResponse;
+    const promise = wrapped(req, fakeRes);
+    fakeReq.emit('data', Buffer.from(JSON.stringify({ name: 'Alice' })));
+    fakeReq.emit('end');
+    await promise;
+    expect(headersTouched).toBe(false);
+    expect(JSON.parse(sent)).toEqual({ name: 'Alice' });
   });
 });

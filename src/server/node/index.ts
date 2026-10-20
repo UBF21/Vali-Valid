@@ -2,28 +2,66 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { validateSources, type ValidationSources } from '../core';
 import { queryParamsFromSearchParams } from '../../queryparams/index';
 
-/** Reads and JSON-parses `req`'s body stream. Resolves `undefined` for an empty body (no
- * Content-Length / zero bytes) — the configured schema's own required/optional semantics decide
- * whether that's valid. Rejects (never throws synchronously) on malformed JSON, letting the
- * caller turn that into a clean 400 instead of crashing the server. */
-function readJsonBody(req: IncomingMessage): Promise<unknown> {
+/** Default cap on a request body's size — same ballpark as Express's own `json()` body-parser
+ * default. Express/Fastify users get this kind of protection for free from their own framework's
+ * body parser, sitting in front of `validate()`; this adapter IS the framework, so it has to
+ * enforce its own limit or a client could stream an unbounded body into memory before validation
+ * ever runs (`readJsonBody()` otherwise has no bound on how large `raw` can grow). */
+const DEFAULT_MAX_BODY_BYTES = 1_000_000;
+
+export interface NodeValidationOptions {
+  /** Maximum request body size in bytes, checked incrementally as data arrives — exceeding it
+   * aborts the request with a 413 response instead of continuing to buffer. Defaults to
+   * `DEFAULT_MAX_BODY_BYTES` (1,000,000 bytes). */
+  maxBodyBytes?: number;
+}
+
+class PayloadTooLargeError extends Error {}
+
+/** Resolves/rejects for a fully-buffered body: empty string -> `undefined`, otherwise parsed
+ * JSON, or `invalidJsonBody` if it doesn't parse. */
+function finishBody(raw: string, resolve: (v: unknown) => void, reject: (e: Error) => void): void {
+  if (raw === '') {
+    resolve(undefined);
+    return;
+  }
+  try {
+    resolve(JSON.parse(raw));
+  } catch {
+    reject(new Error('invalidJsonBody'));
+  }
+}
+
+/** Reads and JSON-parses `req`'s body stream, aborting with `PayloadTooLargeError` if it exceeds
+ * `maxBodyBytes` before the client finishes sending (checked per-chunk, not after the fact, so an
+ * oversized body never gets fully buffered). Rejects (never throws synchronously) on malformed
+ * JSON too, letting the caller turn either into a clean error response instead of crashing. */
+function readJsonBody(req: IncomingMessage, maxBodyBytes: number): Promise<unknown> {
   return new Promise((resolve, reject) => {
     let raw = '';
-    req.on('data', (chunk) => {
-      raw += chunk;
-    });
-    req.on('end', () => {
-      if (raw === '') {
-        resolve(undefined);
+    let bytes = 0;
+    let settled = false;
+    const settle = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      fn();
+    };
+    req.on('data', (chunk: Buffer) => {
+      if (settled) return;
+      bytes += chunk.length;
+      if (bytes > maxBodyBytes) {
+        // Deliberately does NOT call req.destroy() — that tears down the underlying socket
+        // before the 413 response can be written on it, surfacing as "socket hang up" on the
+        // client instead of a clean error response. Settling the promise (and the `settled`
+        // guard above) already stops any further accumulation into `raw`; any remaining bytes
+        // the client is still sending are simply discarded as they arrive.
+        settle(() => reject(new PayloadTooLargeError()));
         return;
       }
-      try {
-        resolve(JSON.parse(raw));
-      } catch {
-        reject(new Error('invalidJsonBody'));
-      }
+      raw += chunk;
     });
-    req.on('error', reject);
+    req.on('end', () => settle(() => finishBody(raw, resolve, reject)));
+    req.on('error', (err) => settle(() => reject(err)));
   });
 }
 
@@ -47,22 +85,33 @@ function sendJson(res: ServerResponse, status: number, body: unknown): void {
  * }));
  * ```
  */
+function sendBodyReadError(res: ServerResponse, err: unknown): void {
+  if (err instanceof PayloadTooLargeError) {
+    sendJson(res, 413, { errors: { body: { '': ['Request body exceeds the maximum allowed size.'] } } });
+    return;
+  }
+  sendJson(res, 400, { errors: { body: { '': ['Invalid JSON body.'] } } });
+}
+
 export function withValidation(
   sources: ValidationSources,
-  handler: (req: IncomingMessage, res: ServerResponse, validated: Record<string, unknown>) => void | Promise<void>
+  handler: (req: IncomingMessage, res: ServerResponse, validated: Record<string, unknown>) => void | Promise<void>,
+  options?: NodeValidationOptions
 ) {
+  const maxBodyBytes = options?.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
   return async function (req: IncomingMessage, res: ServerResponse, params?: unknown): Promise<void> {
     let body: unknown;
     if (sources.body) {
       try {
-        body = await readJsonBody(req);
-      } catch {
-        sendJson(res, 400, { errors: { body: { '': ['Invalid JSON body.'] } } });
+        body = await readJsonBody(req, maxBodyBytes);
+      } catch (err) {
+        sendBodyReadError(res, err);
         return;
       }
     }
     const query = sources.query ? queryParamsFromSearchParams(new URL(req.url ?? '/', 'http://localhost').searchParams) : undefined;
-    const outcome = await validateSources(sources, { body, query, params, headers: req.headers });
+    const headers = sources.headers ? req.headers : undefined;
+    const outcome = await validateSources(sources, { body, query, params: sources.params ? params : undefined, headers });
     if (!outcome.success) {
       sendJson(res, 400, { errors: outcome.errors });
       return;
