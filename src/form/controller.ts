@@ -1,5 +1,5 @@
 import type { ObjectSchema, Shape } from '../schemas/object';
-import type { SafeParseResult } from '../core/types';
+import type { ParseOptions, SafeParseResult } from '../core/types';
 
 /**
  * Integration surface for building a real-time form UI on top of an `ObjectSchema`. Wraps a
@@ -60,8 +60,8 @@ export class FormController<S extends Shape> {
    * time without re-rendering the whole form's error state.
    * @returns `null` if the field is valid, otherwise its list of error messages.
    */
-  validateField(field: keyof S, value: unknown, allData: Record<string, unknown>): string[] | null {
-    const result = this.schema.safeParse({ ...allData, [field]: value });
+  validateField(field: keyof S, value: unknown, allData: Record<string, unknown>, options?: ParseOptions): string[] | null {
+    const result = this.schema.safeParse({ ...allData, [field]: value }, options);
     return this.fieldIssues(field, result);
   }
 
@@ -74,9 +74,10 @@ export class FormController<S extends Shape> {
   async validateFieldAsync(
     field: keyof S,
     value: unknown,
-    allData: Record<string, unknown>
+    allData: Record<string, unknown>,
+    options?: ParseOptions
   ): Promise<string[] | null> {
-    const result = await this.schema.safeParseAsync({ ...allData, [field]: value });
+    const result = await this.schema.safeParseAsync({ ...allData, [field]: value }, options);
     return this.fieldIssues(field, result);
   }
 
@@ -95,8 +96,8 @@ export class FormController<S extends Shape> {
    * to `validateField`'s per-input use case). Thin passthrough to `schema.safeParse()`; pass the
    * result to `flatten()` to get per-field error arrays.
    */
-  validateAll(data: Record<string, unknown>): SafeParseResult<any> {
-    return this.schema.safeParse(data);
+  validateAll(data: Record<string, unknown>, options?: ParseOptions): SafeParseResult<any> {
+    return this.schema.safeParse(data, options);
   }
 
   /**
@@ -104,7 +105,7 @@ export class FormController<S extends Shape> {
    * `schema.safeParseAsync()` instead of throwing the "use safeParseAsync()" guard a sync call
    * would hit.
    */
-  async validateAllAsync(data: Record<string, unknown>): Promise<SafeParseResult<any>> {
-    return this.schema.safeParseAsync(data);
+  async validateAllAsync(data: Record<string, unknown>, options?: ParseOptions): Promise<SafeParseResult<any>> {
+    return this.schema.safeParseAsync(data, options);
   }
 }

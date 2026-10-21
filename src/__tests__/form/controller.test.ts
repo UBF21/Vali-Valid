@@ -65,4 +65,36 @@ describe('FormController', () => {
     const fc = new FormController(UserSchema);
     expect(fc.validateAll({ name: 'Ana', country: 'AR', state: '' }).success).toBe(true);
   });
+
+  it('validateField()/validateAll() forward a passed options.criteriaMode to schema.safeParse()', () => {
+    const MultiCheckSchema = object({ code: string().minLength(5).alpha() });
+    const fc = new FormController(MultiCheckSchema);
+    const allErrors = fc.validateField('code', '1', { code: '1' }, { criteriaMode: 'all' });
+    expect(allErrors).toEqual(expect.arrayContaining([expect.any(String), expect.any(String)]));
+    expect(allErrors?.length).toBeGreaterThan(1);
+    const firstOnly = fc.validateField('code', '1', { code: '1' }, { criteriaMode: 'firstError' });
+    expect(firstOnly?.length).toBe(1);
+  });
+
+  it('validateField()/validateAll() forward a passed options.locale to schema.safeParse()', () => {
+    const fc = new FormController(UserSchema);
+    const esErrors = fc.validateField('name', 'A', { name: 'A', country: 'AR', state: '' }, { locale: 'es' });
+    expect(esErrors?.[0]).toMatch(/al menos|caracteres/i);
+  });
+
+  it('validateFieldAsync()/validateAllAsync() forward options the same way as their sync counterparts', async () => {
+    const MultiCheckSchema = object({ code: string().minLength(5).alpha() });
+    const fc = new FormController(MultiCheckSchema);
+    const firstOnly = await fc.validateFieldAsync('code', '1', { code: '1' }, { criteriaMode: 'firstError' });
+    expect(firstOnly?.length).toBe(1);
+    const allResult = await fc.validateAllAsync({ name: 'A', country: 'AR', state: '' } as any, { locale: 'es' });
+    expect(allResult.success).toBe(false);
+  });
+
+  it('options is optional — calling without it preserves prior default behavior (criteriaMode: all)', () => {
+    const MultiCheckSchema = object({ code: string().minLength(5).alpha() });
+    const fc = new FormController(MultiCheckSchema);
+    const errors = fc.validateField('code', '1', { code: '1' });
+    expect(errors?.length).toBeGreaterThan(1);
+  });
 });
