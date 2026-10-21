@@ -1,23 +1,26 @@
 # vali-valid — Spec de Features Futuro (post-v4.0)
 
-> Estado: **BACKLOG DE DISEÑO** — bolt-ons sobre el core v4.0.
-> Fecha: 2026-10-16
+> Estado: **CERRADO del lado del core** — todo lo listado abajo ya está implementado, testeado
+> (incl. stress-testing) y liberado (v4.1.0–v4.3.0, rama `main`, no pusheado a `origin` aún).
+> Fecha original: 2026-10-16 — actualizado 2026-10-21.
 > Relacionado: [[2026-10-16-vali-valid-v4-rewrite-design]]
 
-El core v4.0 (árbol `Schema` recursivo) nace diseñado para soportar todo esto, pero se implementa
-en releases posteriores. Cada uno tendrá su propia ronda de diseño cuando se aborde.
+El core v4.0 (árbol `Schema` recursivo) nació diseñado para soportar todo esto. Cada feature entró
+con su propia ronda de brainstorming + implementación TDD + stress-testing antes de mergear.
 
-## Diferidos
+## Historial (ya implementado)
 
-| Feature | Roadmap | Depende de | Nota |
-|---|---|---|---|
-| `toJSONSchema()` / `toOpenAPI()` | F9 | core + `code` por issue + `.meta()` | Mapeo 1:1 de cada `code` a JSON Schema draft-07; validadores propios como `x-vali-valid`. |
-| `vv.codec()` serialización bidireccional | F10 | core + transform | `decode`/`encode`; campo alternativo al builder. |
-| `vv.queryParams()` | F11 | core + coerce | Coerce implícito string→tipo; `getAll` para arrays; `default()` cuando falta el param. |
-| Schemas de file/image | — | parseAsync | Único grupo con async real; FileType/FileSize/dimensiones. |
-| `vv.function()` / `vv.promise()` / `instanceof` | — | core | Nicho; paridad Zod. |
-| Primitivos raros | — | core | `symbol`, `void`, `never`. |
-| Hook `useQueryParams` (vali-valid-react) | F11 | queryParams | Sincroniza con la URL. |
+| Feature | Roadmap | Estado |
+|---|---|---|
+| `toJSONSchema()` / `toOpenAPI()` | F9 | ✅ v4.2.0 — mapeo 1:1 de cada `code` a JSON Schema draft-07; checks sin mapeo directo van a `x-vali-valid`. |
+| `vv.codec()` serialización bidireccional | F10 | ✅ v4.2.0 — `decode`/`encode` vía `.parse()`/`.encode()`. |
+| `vv.queryParams()` | F11 | ✅ v4.1.0 — coerce implícito string→tipo, `repeatedKeyStrategy`, `invalidQueryParam`. |
+| Schemas de file/image | — | ✅ v4.0.0 — FileType/FileSize/dimensiones async. |
+| `vv.function()` / `vv.promise()` / `instanceOf()` | — | ✅ v4.2.0 — paridad Zod, scope cuts documentados (sin `.args()`/`.returns()`, sin validar el valor resuelto de la promise). |
+| Primitivos raros (`symbol`/`void`/`never`) | — | ✅ v4.2.0 |
+| Hook `useQueryParams` (vali-valid-react) | F11 | ❌ **Pendiente** — vive en el repo `vali-valid-react`, no en este. Fuera de alcance de este spec. |
+
+## Reglas de incorporación (histórico, ya aplicadas)
 
 ## Reglas de incorporación
 
