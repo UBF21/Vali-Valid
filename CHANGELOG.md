@@ -3,6 +3,35 @@
 All notable changes to vali-valid are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
+## [4.2.0] — 2026-10-21
+
+### Added
+- `vv.symbol()` / `vv.void()` / `vv.never()` — rare primitives, paridad Zod. `symbol()`/`void()`
+  are plain structural type checks (`typeof`/`undefined`); `never()` rejects every input,
+  including `undefined`.
+- `vv.functionSchema()` / `vv.instanceOf(Class)` / `vv.promise(innerSchema)` — more rare
+  primitives. `functionSchema()` and `promise()` are deliberately structural-only (no
+  `z.function()`-style `.args()`/`.returns()` wrapping, no resolved-value validation for
+  promises) — documented scope cuts, not bugs; this library validates data, not call contracts
+  or async resolution.
+- `vv.codec(inputSchema, outputSchema, { decode, encode })` — bidirectional alternative to
+  `.transform()`/`.pipe()`. The decode direction (`I -> O`) is exposed via the normal Schema
+  interface (`.parse()`/`.safeParse()`/`.parseAsync()`/`.safeParseAsync()`); the reverse direction
+  (`O -> I`) adds `.encode()`/`.safeEncode()`/`.encodeAsync()`/`.safeEncodeAsync()`. `.refine()`
+  chained onto a codec applies to the decode direction's output type only.
+- `vv.toJSONSchema(schema)` / `vv.toOpenAPI(schema)` — converts any schema to a JSON Schema
+  Draft-07 document or an OpenAPI 3.0-style Schema Object. Check codes with a direct JSON Schema
+  keyword (`minLength`, `email`, `pattern`, `numberRange`, `arrayUnique`, etc.) map 1:1; anything
+  without one lands in an `x-vali-valid.checks` extension instead of a silently-wrong mapping.
+  Types with no JSON representation (`bigint`, `date`, `map`, `symbol`, `function`, `promise`,
+  `instanceOf`, `file`, `image`) get a best-effort fragment flagged via
+  `x-vali-valid.representable: false`. `lazy()` has no `$ref`/`$defs` support — a genuinely
+  self-referential schema throws a clear error instead of stack-overflowing.
+
+### Fixed
+- `StringSchema.pattern()` now stores the regex's `source`/`flags` as check params — previously
+  discarded, now needed (and used) by `toJSONSchema()`'s `pattern` keyword mapping.
+
 ## [4.1.0] — 2026-10-20
 
 ### Added
