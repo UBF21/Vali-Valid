@@ -31,6 +31,7 @@ export { instanceOf, InstanceOfSchema } from './schemas/instance-of';
 export { promise, PromiseSchema } from './schemas/promise';
 export { codec, CodecSchema } from './schemas/codec';
 export { preprocess, PreprocessSchema } from './modifiers/preprocess';
+export { toJSONSchema, toOpenAPI } from './jsonschema/index';
 export { coerce } from './coerce/index';
 export { registerValidator, registerValidatorAsync } from './registry/index';
 export { setLocale, getLocale, addLocale, extendLocale, detectLocale } from './i18n/index';
@@ -64,6 +65,7 @@ import * as instanceOfMod from './schemas/instance-of';
 import * as promiseMod from './schemas/promise';
 import * as codecMod from './schemas/codec';
 import * as preprocessMod from './modifiers/preprocess';
+import * as jsonschemaMod from './jsonschema/index';
 import { coerce as coerceObj } from './coerce/index';
 import * as i18nMod from './i18n/index';
 import type { Schema } from './core/schema';
@@ -97,6 +99,8 @@ export const vv = {
   promise: promiseMod.promise,
   codec: codecMod.codec,
   preprocess: preprocessMod.preprocess,
+  toJSONSchema: jsonschemaMod.toJSONSchema,
+  toOpenAPI: jsonschemaMod.toOpenAPI,
   coerce: coerceObj,
   setLocale: i18nMod.setLocale,
   getLocale: i18nMod.getLocale,

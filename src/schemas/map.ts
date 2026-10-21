@@ -7,7 +7,7 @@ import type { ParseResult } from '../core/types';
 /** Schema for a native `Map`, validating every key against `keySchema` and every value against
  * `valueSchema`. Rejects any input that isn't a `Map` instance. */
 export class MapSchema<K extends AnySchema, V extends AnySchema> extends Schema<Map<K['_output'], V['_output']>> {
-  constructor(private keySchema: K, private valueSchema: V) {
+  constructor(public keySchema: K, public valueSchema: V) {
     super();
     this._hasAsyncFlag = keySchema._hasAsync || valueSchema._hasAsync;
   }

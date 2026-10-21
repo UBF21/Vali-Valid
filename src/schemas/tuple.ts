@@ -10,7 +10,7 @@ type InferTuple<Items extends readonly AnySchema[]> = { [K in keyof Items]: Item
  * have exactly `items.length` elements, unless a `rest` schema is given — in which case any
  * extra trailing elements are validated against `rest` instead of causing a length mismatch. */
 export class TupleSchema<Items extends readonly AnySchema[]> extends Schema<InferTuple<Items>> {
-  constructor(private items: Items, private rest?: AnySchema) {
+  constructor(public items: Items, public rest?: AnySchema) {
     super();
     this._hasAsyncFlag = items.some((i) => i._hasAsync) || (rest?._hasAsync ?? false);
   }

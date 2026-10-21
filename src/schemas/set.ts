@@ -7,7 +7,7 @@ import type { ParseResult } from '../core/types';
 /** Schema for a native `Set`, validating every member against `item`. Rejects any input that
  * isn't a `Set` instance (no coercion from arrays). */
 export class SetSchema<T extends AnySchema> extends Schema<Set<T['_output']>> {
-  constructor(private item: T) {
+  constructor(public item: T) {
     super();
     this._hasAsyncFlag = item._hasAsync;
   }

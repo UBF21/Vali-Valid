@@ -13,7 +13,7 @@ type VariantMap = Record<string, ObjectSchema<any>>;
  * `invalid_discriminator` error (not a generic `union` error) when the tag itself doesn't match
  * any known variant. Construct via `discriminatedUnion()`, not directly. */
 export class DiscriminatedUnionSchema<D extends string, V extends VariantMap> extends Schema<any> {
-  constructor(private discriminatorKey: D, private variants: V) {
+  constructor(public discriminatorKey: D, public variants: V) {
     super();
     this._hasAsyncFlag = Object.values(variants).some((v) => v._hasAsync);
   }

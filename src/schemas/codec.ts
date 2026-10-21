@@ -25,8 +25,8 @@ export type CodecEncodeFn<I, O> = (value: O, ctx: ParseContext) => I | Promise<I
  */
 export class CodecSchema<I, O> extends Schema<O, I> {
   constructor(
-    private inputSchema: Schema<I, any>,
-    private outputSchema: Schema<O, any>,
+    public inputSchema: Schema<I, any>,
+    public outputSchema: Schema<O, any>,
     private config: { decode: CodecDecodeFn<I, O>; encode: CodecEncodeFn<I, O> },
   ) {
     super();

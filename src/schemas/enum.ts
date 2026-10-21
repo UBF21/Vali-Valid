@@ -7,7 +7,7 @@ import type { ParseResult } from '../core/types';
  * `enumSchema(['a', 'b', 'c'] as const)`. For a TypeScript native `enum` object, use
  * `nativeEnum()` instead. */
 export class EnumSchema<T extends readonly string[]> extends Schema<T[number]> {
-  constructor(private values: T) { super(); }
+  constructor(public values: T) { super(); }
   _parse(input: unknown, ctx: ParseContext): ParseResult<T[number]> {
     if (typeof input !== 'string' || !this.values.includes(input)) {
       ctx.addIssue({ code: 'enum', params: { options: this.values } });

@@ -13,7 +13,7 @@ const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
  * every value against `valueSchema`. Unlike `ObjectSchema`, there is no fixed shape — any number
  * of keys is allowed. `__proto__`/`constructor`/`prototype` keys are always dropped for safety. */
 export class RecordSchema<K extends Schema<string, any>, V extends AnySchema> extends Schema<Record<string, V['_output']>> {
-  constructor(private keySchema: K, private valueSchema: V) {
+  constructor(public keySchema: K, public valueSchema: V) {
     super();
     this._hasAsyncFlag = keySchema._hasAsync || valueSchema._hasAsync;
   }

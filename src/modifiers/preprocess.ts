@@ -21,7 +21,7 @@ export class PreprocessSchema<O> extends Schema<O, unknown> {
   // caught earlier. Detecting the async case up front and awaiting it mirrors that convention.
   private readonly _fnIsAsync: boolean;
 
-  constructor(private fn: (input: unknown) => unknown, private inner: Schema<O, any>) {
+  constructor(private fn: (input: unknown) => unknown, public inner: Schema<O, any>) {
     super();
     this._fnIsAsync = (fn as { constructor: { name: string } }).constructor.name === 'AsyncFunction';
     this._hasAsyncFlag = this._fnIsAsync || inner._hasAsync;

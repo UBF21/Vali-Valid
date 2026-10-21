@@ -78,7 +78,7 @@ export class StringSchema extends Schema<string> {
   mimeType(allowed: string[], msg?: string) { return this._check('mimeType', (val) => v.validateMimeType(val, allowed), msg, { allowed }); }
   jwt(msg?: string) { return this._check('jwt', v.validateJWT, msg); }
   digitsOnly(msg?: string) { return this._check('digitsOnly', v.validateDigitsOnly, msg); }
-  pattern(re: RegExp, msg?: string) { return this._check('pattern', (val) => re.test(val), msg); }
+  pattern(re: RegExp, msg?: string) { return this._check('pattern', (val) => re.test(val), msg, { pattern: re.source, flags: re.flags }); }
 
   /**
    * @alias Thin convenience alias for `.minLength()` — same inclusive-length semantics

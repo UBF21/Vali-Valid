@@ -12,6 +12,11 @@ export class NativeEnumSchema<T extends Record<string, string | number>> extends
     super();
     this.valuesSet = new Set(Object.values(enumObj));
   }
+
+  /** The enum's distinct values, for introspection (e.g. `toJSONSchema()`). */
+  get values(): Array<string | number> {
+    return Array.from(this.valuesSet);
+  }
   _parse(input: unknown, ctx: ParseContext): ParseResult<T[keyof T]> {
     if (typeof input !== 'string' && typeof input !== 'number') {
       ctx.addIssue({ code: 'nativeEnum' });

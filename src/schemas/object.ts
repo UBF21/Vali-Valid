@@ -57,10 +57,20 @@ export class ObjectSchema<S extends Shape> extends Schema<InferShapeOutput<S>> {
   // was pure waste. Perf-fix (post-ship audit).
   private readonly _shapeKeys: string[];
 
-  constructor(protected shape: S) {
+  constructor(public shape: S) {
     super();
     this._hasAsyncFlag = Object.values(shape).some((s) => s._hasAsync);
     this._shapeKeys = Object.keys(shape);
+  }
+
+  /** The unknown-keys mode ('strip'/'strict'/'passthrough'), for introspection (e.g. `toJSONSchema()`). */
+  get unknownKeysMode(): UnknownKeyMode {
+    return this._unknownKeys;
+  }
+
+  /** The `.catchall()` schema, if any, for introspection (e.g. `toJSONSchema()`). */
+  get catchallSchema(): Schema<unknown, any> | undefined {
+    return this._catchallSchema;
   }
 
   // Groups the per-`_parse()`-call mutable state so every helper below takes it as one param

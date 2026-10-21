@@ -15,6 +15,11 @@ export class LazySchema<S extends Schema<any, any>> extends Schema<S['_output'],
     super();
   }
 
+  /** Resolves the wrapped schema, for introspection (e.g. `toJSONSchema()`). */
+  resolve(): S {
+    return this.getter();
+  }
+
   _parse(input: unknown, ctx: ParseContext): ParseResult<S['_output']> {
     // Depth guard — see post-ship audit fix 3. Deeply-nested recursive input (the documented
     // use case for `lazy()`) would otherwise recurse unbounded and crash with an uncaught
