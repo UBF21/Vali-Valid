@@ -18,7 +18,7 @@ con su propia ronda de brainstorming + implementación TDD + stress-testing ante
 | Schemas de file/image | — | ✅ v4.0.0 — FileType/FileSize/dimensiones async. |
 | `vv.function()` / `vv.promise()` / `instanceOf()` | — | ✅ v4.2.0 — paridad Zod, scope cuts documentados (sin `.args()`/`.returns()`, sin validar el valor resuelto de la promise). |
 | Primitivos raros (`symbol`/`void`/`never`) | — | ✅ v4.2.0 |
-| Hook `useQueryParams` (vali-valid-react) | F11 | ✅ — vive en el repo `vali-valid-react`, no en este (fuera de alcance de este spec). Implementado en `release/4.1.0` de ese repo: sync bidireccional URL↔schema vía History API nativa (o adapters `getSearch`/`navigate` para React Router/otros, sin dependencia nueva), coerción implícita vía `queryParams()` del core. 22 tests, 100% stmts/funcs/lines, 96% branches. |
+| Hook `useQueryParams` (vali-valid-react) | F11 | ✅ — vive en el repo `vali-valid-react`, no en este (fuera de alcance de este spec). Implementado en `release/2.0.0` de ese repo (venía de 1.0.2 — el major bump es por el rewrite breaking de `useValiValid`, no por este hook): sync bidireccional URL↔schema vía History API nativa (o adapters `getSearch`/`navigate` para React Router/otros, sin dependencia nueva), coerción implícita vía `queryParams()` del core. 22 tests, 100% stmts/funcs/lines, 96% branches. |
 
 ## Reglas de incorporación (histórico, ya aplicadas)
 
