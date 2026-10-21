@@ -3,6 +3,16 @@
 All notable changes to vali-valid are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
+## [4.3.0] — 2026-10-21
+
+### Added
+- `vali-valid/form`'s `FormController.validateField()`/`.validateFieldAsync()`/`.validateAll()`/
+  `.validateAllAsync()` all gained an optional trailing `options?: ParseOptions` parameter,
+  forwarded to the underlying `schema.safeParse()`/`safeParseAsync()` call — lets a framework
+  adapter (React/Vue/Svelte/Angular) support per-instance `criteriaMode`/`locale` without
+  bypassing `FormController`'s dependency-tracking (`watchersOf()`) convenience. Additive — every
+  call site omitting the new parameter keeps its previous behavior unchanged.
+
 ## [4.2.0] — 2026-10-21
 
 ### Added
