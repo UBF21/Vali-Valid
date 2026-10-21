@@ -188,6 +188,83 @@ const BookingSchema = vv.object({
 
 ---
 
+## Rare primitives
+
+`vv.symbol()` / `vv.void()` / `vv.never()` — plain structural type checks, paridad with Zod:
+
+```ts
+vv.symbol().safeParse(Symbol('x'));        // success
+vv.void().safeParse(undefined);            // success — rejects anything else
+vv.never().safeParse('anything');          // always fails — useful as a discriminated-union
+                                            // exhaustiveness check or a "this field must not exist" marker
+```
+
+`vv.functionSchema()` / `vv.instanceOf(Class)` / `vv.promise(innerSchema)` — more rare primitives,
+deliberately structural-only (no call-time validation):
+
+```ts
+vv.functionSchema().safeParse(() => {});           // checks typeof === 'function' only —
+                                                     // no z.function()-style .args()/.returns()
+vv.instanceOf(Map).safeParse(new Map());            // input instanceof Map (subclasses pass too)
+vv.promise(vv.string()).safeParse(Promise.resolve('x')); // checks input instanceof Promise only —
+                                                     // the resolved value is NOT validated; the
+                                                     // inner schema exists for vv.infer<> only
+```
+
+---
+
+## `vv.codec()` — bidirectional conversion
+
+A bidirectional alternative to `.transform()`/`.pipe()`: validates+converts `I -> O` via the
+normal `.parse()`/`.safeParse()` interface, and the reverse `O -> I` via `.encode()`/`.safeEncode()`
+(plus async variants `.encodeAsync()`/`.safeEncodeAsync()`):
+
+```ts
+import { vv } from 'vali-valid';
+
+const IsoDate = vv.codec(vv.string(), vv.date(), {
+  decode: (iso) => new Date(iso),
+  encode: (d) => d.toISOString(),
+});
+
+IsoDate.safeParse('2026-01-01T00:00:00.000Z'); // { success: true, data: Date }
+IsoDate.encode(new Date('2026-01-01T00:00:00.000Z')); // '2026-01-01T00:00:00.000Z'
+```
+
+`.refine()`/`.check()` chained onto a codec applies to the decode direction's output (`O`) only —
+`.encode()` validates against `inputSchema`/`outputSchema` directly, not those checks.
+
+---
+
+## JSON Schema / OpenAPI export
+
+`vv.toJSONSchema(schema)` / `vv.toOpenAPI(schema)` convert any schema to a JSON Schema Draft-07
+document or an OpenAPI 3.0-style Schema Object:
+
+```ts
+import { vv } from 'vali-valid';
+
+const UserSchema = vv.object({
+  id: vv.number().int().positive(),
+  email: vv.string().email(),
+});
+
+vv.toJSONSchema(UserSchema);
+// { $schema: '...', type: 'object', properties: { id: {...}, email: { type: 'string', format: 'email' } }, required: [...] }
+
+vv.toOpenAPI(UserSchema);
+// same shape, nullability expressed as `nullable: true` instead of a `type` array
+```
+
+Check codes with a direct JSON Schema keyword (`minLength`, `email`, `pattern`, `numberRange`,
+`arrayUnique`, etc.) map 1:1. Anything without one lands in an `x-vali-valid.checks` extension
+instead of a silently-wrong mapping. Types with no JSON representation (`bigint`, `date`, `map`,
+`symbol`, `function`, `promise`, `instanceOf`, `file`, `image`) get a best-effort fragment flagged
+via `x-vali-valid.representable: false`. `vv.lazy()` has no `$ref`/`$defs` support — a genuinely
+self-referential schema throws a clear error instead of stack-overflowing.
+
+---
+
 ## Async validation
 
 Register an async rule (e.g. a uniqueness check against a database) and use `.parseAsync()` /
