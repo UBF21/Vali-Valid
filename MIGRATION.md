@@ -35,5 +35,8 @@ your IDE (VS Code, etc.) will flag them with a strikethrough/deprecation warning
 ## Forms / React / Vue / Svelte / Angular
 
 The satellite framework packages (`vali-valid-react`, `-vue`, `-svelte`, `-angular`, separate repos)
-are being rewritten to consume `vali-valid/form`'s `FormController` instead of the v3 engine. Track
-their individual CHANGELOGs for the v4-compatible release.
+are being rewritten to consume `vali-valid/form`'s `FormController` instead of the v3 engine.
+
+- `vali-valid-react` — done (`useValiValid` + `useQueryParams`, v2.0.0, major bump from `1.0.2` for
+  the breaking rewrite — see that repo's `CHANGELOG.md`).
+- `-vue` / `-svelte` / `-angular` — not yet started.
