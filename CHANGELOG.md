@@ -3,6 +3,22 @@
 All notable changes to vali-valid are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
+## [4.3.1] — 2026-10-22
+
+### Fixed
+- `.refine()`/`.superRefine()`/`.when()`'s `is` predicate/`.default()`'s factory/`.preprocess()`'s
+  `fn` could silently fail to be detected as async under a build tool that downlevels
+  `async`/`await` for an older compile target (confirmed with Angular's esbuild-based builder) —
+  the old heuristic (`fn.constructor.name === 'AsyncFunction'`) only works on a native, untouched
+  async function; a downleveled one loses that tag even though it still returns a real `Promise`
+  at runtime, so `_hasAsyncFlag` silently stayed `false`. Found validating `vali-valid-angular`
+  against a real Angular app — that field's async check never ran, with no error, until the
+  mismatch surfaced deep inside the sync parse path as an opaque internal throw. New
+  `isAsyncFunction()` (`core/types.ts`) keeps the fast tag check as the primary signal and falls
+  back to detecting the `__async`/`__awaiter`/`_asyncToGenerator` helper-call signatures esbuild/
+  TypeScript/Babel leave behind in a downleveled function's source — reproduced and verified
+  against real esbuild output (`--target=es2015`), not hand-invented.
+
 ## [4.3.0] — 2026-10-21
 
 ### Added
