@@ -43,3 +43,33 @@ export function describeReceivedType(value: unknown): string {
   if (value instanceof Set) return 'set';
   return typeof value;
 }
+
+/** Transpiled-async-helper call signatures that survive common downleveling toolchains: esbuild's
+ * `__async` (used by Angular's esbuild builder when the compile target doesn't support native
+ * `async`/`await`), TypeScript's `__awaiter`, and Babel's `_asyncToGenerator`. A native `async`
+ * function always compiles its own body through exactly one of these (there is no other way to
+ * lower `await` to pre-ES2017 targets), so a match here is as reliable as the `AsyncFunction` tag
+ * — it's just reading the same fact from the compiled source instead of from the runtime type. */
+const TRANSPILED_ASYNC_PATTERN = /\b(__async|__awaiter|_asyncToGenerator)\s*\(/;
+
+/** Detects whether `fn` is (or was) an `async` function — used by every async-callback entry
+ * point in this codebase (`.refine()`, `.superRefine()`, `.when()`'s `is`, `.default()`'s factory,
+ * `.preprocess()`'s `fn`) to decide whether to route through the async parse path and set
+ * `_hasAsyncFlag`.
+ *
+ * `fn.constructor.name === 'AsyncFunction'` alone is NOT enough: build tools that downlevel
+ * `async`/`await` for an older target (confirmed with Angular's esbuild-based builder, and the
+ * same applies to TypeScript's `target` option or Babel) rewrite a native async function into a
+ * plain function wrapping a generator-driven scheduler helper — the `AsyncFunction` tag is gone
+ * by the time this code ever sees the function, even though it still returns a `Promise` at
+ * runtime. Without this fallback, `_hasAsyncFlag` silently stays `false` for such a function: the
+ * schema reports itself as sync, callers pick the sync parse path, and the mismatch later surfaces
+ * as "Async check reached the sync runChecks()" — or, worse, is swallowed entirely by a caller
+ * that doesn't expect a sync validator to ever throw (this is exactly what was found validating
+ * `vali-valid-angular` against a real Angular app: `.refine(async fn)` fields were silently never
+ * validated because Angular's build downleveled the async callback). */
+export function isAsyncFunction(fn: unknown): boolean {
+  if (typeof fn !== 'function') return false;
+  if ((fn as { constructor: { name: string } }).constructor.name === 'AsyncFunction') return true;
+  return TRANSPILED_ASYNC_PATTERN.test(Function.prototype.toString.call(fn));
+}

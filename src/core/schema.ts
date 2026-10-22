@@ -2,7 +2,7 @@ import { ValiValidError } from './error';
 import { createRootContext } from './context';
 import type { ParseContext } from './context';
 import type { ParseResult, SafeParseResult, ParseOptions } from './types';
-import { valid, INVALID } from './types';
+import { valid, INVALID, isAsyncFunction } from './types';
 import { runChecks, runChecksAsync } from './run-checks';
 import { RULE_REGISTRY } from '../registry/rule-registry';
 import { createOptionalSchema } from '../modifiers/optional';
@@ -265,13 +265,13 @@ export abstract class Schema<Output = unknown, Input = Output> {
   /** Adds a custom validation check: `fn` receives the already-parsed value and returns `true`
    * (valid) or `false` (invalid, reported with `msg` or the default `refine` message). For richer
    * control over the reported issue(s), use `superRefine()` instead. `fn` may be `async` — detected
-   * via `fn.constructor.name === 'AsyncFunction'`, same convention as `superRefine()` — which routes
+   * via `isAsyncFunction()` (`core/types.ts`), same convention as `superRefine()` — which routes
    * the check through `_checkAsync()` so `.parse()`/`.safeParse()` correctly reject upfront with
    * "use parseAsync()" instead of either silently passing or throwing a raw error from inside
    * `runChecks()` (round-2 stress test finding: `.refine(async fn)` had no detection at all prior
    * to this fix, the same defect class as `superRefine()`'s pre-fix bug). */
   refine(fn: (value: Output) => boolean | Promise<boolean>, msg?: MessageArg): this {
-    const isAsyncFn = (fn as { constructor: { name: string } }).constructor.name === 'AsyncFunction';
+    const isAsyncFn = isAsyncFunction(fn);
     if (isAsyncFn) {
       return this._checkAsync('refine', (v) => fn(v) as Promise<boolean>, msg);
     }
@@ -282,7 +282,7 @@ export abstract class Schema<Output = unknown, Input = Output> {
    * Like `refine()`, but `fn` reports issues itself via `ctx.addIssue(...)` (so it can add
    * multiple issues, set a custom `path`, or vary the message/code per failure) instead of
    * returning a boolean. `fn` may be `async` (e.g. awaiting a DB/network lookup before calling
-   * `ctx.addIssue()`) — detected via `fn.constructor.name === 'AsyncFunction'` at registration
+   * `ctx.addIssue()`) — detected via `isAsyncFunction()` (`core/types.ts`) at registration
    * time, same convention as every other async-detection in this codebase (see `.when()`'s
    * `_hasAsync` propagation). When detected, this marks the check async (routes through
    * `runChecksAsync()`, which actually `await`s it) and sets `_hasAsyncFlag` so `.parse()`/
@@ -301,7 +301,7 @@ export abstract class Schema<Output = unknown, Input = Output> {
    * write `async (data, ctx) => {...}` (or return a real `Promise`) to get the real fix.
    */
   superRefine(fn: (value: Output, ctx: ParseContext) => void | Promise<void>): this {
-    const isAsyncFn = (fn as { constructor: { name: string } }).constructor.name === 'AsyncFunction';
+    const isAsyncFn = isAsyncFunction(fn);
     const check: Check = {
       code: 'superRefine',
       validate: (v: Output, ctx: ParseContext) => {

@@ -1,5 +1,6 @@
 import type { ParseContext } from '../core/context';
 import type { ParseResult } from '../core/types';
+import { isAsyncFunction } from '../core/types';
 import type { Schema as SchemaBase } from '../core/schema';
 
 /** Factory producing the `DefaultSchema` class — see `Schema.default()`'s doc for the full
@@ -17,16 +18,14 @@ export function createDefaultSchema(SchemaClass: typeof SchemaBase) {
     // step) the un-awaited Promise instance silently coerces to the literal string
     // `"[object Promise]"` and validates SUCCESSFULLY — no thrown error, a plausible-looking but
     // completely wrong value. Detected the same way as every other async callback in this
-    // codebase: `fn.constructor.name === 'AsyncFunction'`, OR'd into `_hasAsyncFlag` so the sync
+    // codebase: `isAsyncFunction()` (`core/types.ts`), OR'd into `_hasAsyncFlag` so the sync
     // path refuses upfront instead of silently mis-validating, and awaited before `inner._parse()`
     // ever sees it.
     defaultFnAsync: boolean;
 
     constructor(public inner: S, public defaultValue: S['_output'] | (() => S['_output'])) {
       super();
-      this.defaultFnAsync =
-        typeof defaultValue === 'function' &&
-        (defaultValue as { constructor: { name: string } }).constructor.name === 'AsyncFunction';
+      this.defaultFnAsync = typeof defaultValue === 'function' && isAsyncFunction(defaultValue);
       (this as any)._hasAsyncFlag = inner._hasAsync || this.defaultFnAsync;
     }
     // See post-ship audit fix 2 — must run `.refine()`/`.superRefine()`/`.check()` added to THIS

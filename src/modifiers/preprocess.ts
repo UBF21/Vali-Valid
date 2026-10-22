@@ -1,11 +1,12 @@
 import { Schema } from '../core/schema';
 import type { ParseContext } from '../core/context';
+import { isAsyncFunction } from '../core/types';
 
 /** Schema that runs `fn` over the raw input BEFORE it ever reaches `inner`'s type check — e.g.
  * coercing a string to a number, or trimming, prior to validation. Unlike `.transform()` (which
  * runs after a successful parse), `fn` here always runs, even on input that would otherwise fail
  * `inner`'s type check, since `inner` only ever sees `fn`'s output. `fn` may be `async` (e.g.
- * normalizing input via a lookup) — detected via `fn.constructor.name === 'AsyncFunction'` at
+ * normalizing input via a lookup) — detected via `isAsyncFunction()` (`core/types.ts`) at
  * registration time, same convention as `.refine()`/`.superRefine()` (see `core/schema.ts`). */
 export class PreprocessSchema<O> extends Schema<O, unknown> {
   // BUG FIX (round-4 stress test): previously `this.fn(input)` was passed straight into
@@ -23,7 +24,7 @@ export class PreprocessSchema<O> extends Schema<O, unknown> {
 
   constructor(private fn: (input: unknown) => unknown, public inner: Schema<O, any>) {
     super();
-    this._fnIsAsync = (fn as { constructor: { name: string } }).constructor.name === 'AsyncFunction';
+    this._fnIsAsync = isAsyncFunction(fn);
     this._hasAsyncFlag = this._fnIsAsync || inner._hasAsync;
   }
   // See post-ship audit / round-3 stress test fix note above `runOwnChecks()` call — must run

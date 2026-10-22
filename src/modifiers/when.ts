@@ -1,6 +1,7 @@
 import type { Schema as SchemaBase, AnySchema } from '../core/schema';
 import type { ParseContext } from '../core/context';
 import type { ParseResult } from '../core/types';
+import { isAsyncFunction } from '../core/types';
 
 type IsPredicate = (...values: unknown[]) => boolean;
 /** Async form of `IsPredicate` — e.g. `async (...values) => { ...await something...; return bool; }`.
@@ -35,7 +36,7 @@ export function createWhenSchema(SchemaClass: typeof SchemaBase) {
     // found in prior rounds (which fails LOUDLY via "Async result from a sync parse"), this one
     // produced a wrong-but-valid-looking result with no error at all — the worst variant of the
     // bug family. Root-cause fix: detect an async `is` the same way `.refine()`/`.superRefine()`
-    // detect async callbacks (`fn.constructor.name === 'AsyncFunction'`), fold it into
+    // detect async callbacks (`isAsyncFunction()`, `core/types.ts`), fold it into
     // `_hasAsyncFlag`, and await its result before deciding which branch to take.
     // Public (not private) — rollup-plugin-dts inlines this class as an anonymous class
     // expression when bundling multiple entries, and TS4094 forbids private/protected members
@@ -44,8 +45,7 @@ export function createWhenSchema(SchemaClass: typeof SchemaBase) {
 
     constructor(public base: Base, public readonly fields: string[], public config: WhenConfig<Base>) {
       super();
-      this.isPredicateAsync =
-        typeof config.is === 'function' && (config.is as { constructor: { name: string } }).constructor.name === 'AsyncFunction';
+      this.isPredicateAsync = typeof config.is === 'function' && isAsyncFunction(config.is);
       (this as any)._hasAsyncFlag =
         this.isPredicateAsync || base._hasAsync || config.then._hasAsync || (config.otherwise?._hasAsync ?? false);
     }
