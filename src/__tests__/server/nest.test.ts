@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { ArgumentMetadata } from '@nestjs/common';
 import { BadRequestException } from '@nestjs/common';
-import { ValiValidPipe } from '../../server/nest';
+import { ValiValidPipe, ValidatedHeaders } from '../../server/nest';
 import { object } from '../../schemas/object';
 import { string } from '../../schemas/string';
 
@@ -46,7 +46,7 @@ describe('vali-valid/server/nest — ValiValidPipe', () => {
     }
   });
 
-  it('metadata.type "custom" (what @Headers() reports) falls back to the explicit errorKey constructor arg', async () => {
+  it('metadata.type "custom" (what ValidatedHeaders reports, NOT @Headers() — see the bug note in server/nest/index.ts) falls back to the explicit errorKey constructor arg', async () => {
     const pipe = new ValiValidPipe(object({ 'x-api-key': string().minLength(10) }), 'headers');
     try {
       await pipe.transform({ 'x-api-key': 'short' }, metadata('custom'));
@@ -64,5 +64,16 @@ describe('vali-valid/server/nest — ValiValidPipe', () => {
     } catch (e) {
       expect((e as BadRequestException).getResponse()).toMatchObject({ errors: { value: expect.anything() } });
     }
+  });
+});
+
+describe('vali-valid/server/nest — ValidatedHeaders', () => {
+  it('is a real @nestjs/common createParamDecorator factory, not @Headers() (which silently never invokes a pipe passed to it)', () => {
+    expect(typeof ValidatedHeaders).toBe('function');
+    // createParamDecorator() wraps the raw extractor so it can only run inside Nest's own
+    // argument-resolution pipeline (there is no supported way to invoke the raw factory function
+    // in isolation outside that pipeline) — the real request.headers extraction + pipe
+    // application was proven end-to-end against a real running Nest server (curl-level
+    // verification), not here. This test only guards the export's shape.
   });
 });

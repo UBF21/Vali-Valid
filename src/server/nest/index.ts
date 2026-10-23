@@ -1,13 +1,19 @@
-import type { PipeTransform, ArgumentMetadata } from '@nestjs/common';
-import { BadRequestException } from '@nestjs/common';
+import type { ExecutionContext, PipeTransform, ArgumentMetadata } from '@nestjs/common';
+import { BadRequestException, createParamDecorator } from '@nestjs/common';
 import type { AnySchema } from '../../core/schema';
 
 type ErrorKey = 'body' | 'query' | 'params' | 'headers';
 
 /** Nest's own `ArgumentMetadata.type` reports `'body'`/`'query'`/`'param'` reliably for the
- * matching built-in decorators, but `'custom'` for `@Headers()` (it has no dedicated type) — see
- * the design spec's note on this. `'param'` (singular, Nest's own spelling) maps to `'params'`
- * (this package's spelling, matching `ValidationSources`/`validateSources()`). */
+ * matching built-in decorators, and `'custom'` for a decorator built via `createParamDecorator()`
+ * (like `ValidatedHeaders` below) — but NOT for the built-in `@Headers()` decorator itself: that
+ * one is built on Nest's non-pipe-aware `createRouteParamDecorator` internally, so a `PipeTransform`
+ * passed to `@Headers(new ValiValidPipe(...))` is silently never invoked as a pipe at all — Nest
+ * passes it straight through as `@Headers()`'s own `property?: string` argument instead, which
+ * crashes at request time (`data.toLowerCase is not a function`) the first time Nest tries to use
+ * it as a header name. Use `ValidatedHeaders` (this file) instead of `@Headers()` to validate
+ * headers with a pipe. `'param'` (singular, Nest's own spelling) maps to `'params'` (this
+ * package's spelling, matching `ValidationSources`/`validateSources()`). */
 const METADATA_TYPE_TO_ERROR_KEY: Partial<Record<ArgumentMetadata['type'], ErrorKey>> = {
   body: 'body',
   query: 'query',
@@ -25,8 +31,8 @@ const METADATA_TYPE_TO_ERROR_KEY: Partial<Record<ArgumentMetadata['type'], Error
  * `{ errors: { <key>: <flatten() shape> } }` as the response body — Nest serializes the exception
  * itself, nothing HTTP-specific is reimplemented here.
  *
- * `errorKey` overrides which key the error is reported under — needed for `@Headers()`, since
- * Nest reports `metadata.type: 'custom'` for it (no dedicated type to infer `'headers'` from):
+ * `errorKey` overrides which key the error is reported under — needed when `metadata.type` isn't
+ * one of `'body'`/`'query'`/`'param'` (e.g. `ValidatedHeaders`, below, reports `'custom'`):
  * `new ValiValidPipe(HeadersSchema, 'headers')`.
  */
 export class ValiValidPipe implements PipeTransform<unknown, Promise<unknown>> {
@@ -39,3 +45,16 @@ export class ValiValidPipe implements PipeTransform<unknown, Promise<unknown>> {
     throw new BadRequestException({ errors: { [key]: result.error.flatten() } });
   }
 }
+
+/**
+ * Pipe-capable replacement for `@Headers()` when you need to validate headers with
+ * `ValiValidPipe` — Nest's own `@Headers()` does not run pipes (see the note above). Built via
+ * `createParamDecorator()`, which IS pipe-aware, unlike `@Headers()`.
+ * ```ts
+ * @Post('users')
+ * create(@ValidatedHeaders(new ValiValidPipe(HeadersSchema, 'headers')) headers: vv.infer<typeof HeadersSchema>) { ... }
+ * ```
+ */
+export const ValidatedHeaders = createParamDecorator((_data: unknown, ctx: ExecutionContext): unknown => {
+  return ctx.switchToHttp().getRequest().headers;
+});

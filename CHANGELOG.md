@@ -3,6 +3,30 @@
 All notable changes to vali-valid are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
+## [4.5.1] — 2026-10-23
+
+### Fixed
+- `package.json`'s `exports` map put `"types"` as a sibling of `"import"`/`"require"` instead of
+  nested inside each — under `moduleResolution: "node16"/"nodenext"`, this made a CJS consumer's
+  type checker still resolve the **ESM** `.d.mts` declarations (since `"types"` was listed first
+  and matched unconditionally), and under the classic `"node"` resolution (NestJS CLI's own
+  default), subpath types (`vali-valid/server/nest`, `/queryparams`, etc.) failed to resolve at
+  all. Runtime `require()`/`import` were unaffected — types only. Every entry (`.`, `/form`,
+  `/compat`, `/queryparams`, every `/server/*`) now nests `"types"` inside its own `"import"`/
+  `"require"` branch, the officially recommended dual-package pattern. Found building a real
+  NestJS backend sandbox against a clean npm-style install (`file:`/tarball dependency, not a
+  dev-checkout symlink) — a dev-checkout's `node_modules` hides this because TS falls back to the
+  checkout's own `src/` via path mapping.
+- `vali-valid/server/nest`'s `ValiValidPipe` JSDoc incorrectly claimed `@Headers()` reports
+  `metadata.type: 'custom'` and implied `@Headers(new ValiValidPipe(HeadersSchema, 'headers'))`
+  works. It does not: Nest's built-in `@Headers()` is built on `createRouteParamDecorator`, which
+  never runs pipes at all — a `PipeTransform` passed to it is silently treated as `@Headers()`'s
+  own `property?: string` argument instead, crashing at request time
+  (`data.toLowerCase is not a function`) the first time Nest tries to use it as a header name.
+  Added `ValidatedHeaders` — a `createParamDecorator()`-based replacement that IS pipe-aware — and
+  corrected the JSDoc to document the real limitation and point at it. Found building the same
+  NestJS sandbox above; confirmed against a real running server (curl), not just unit tests.
+
 ## [4.5.0] — 2026-10-23
 
 ### Added

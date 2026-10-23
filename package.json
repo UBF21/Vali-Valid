@@ -1,90 +1,50 @@
 {
   "name": "vali-valid",
-  "version": "4.5.0",
+  "version": "4.5.1",
   "description": "ValiValid — framework-agnostic TypeScript schema validation engine. Zod-style schema-first API (object/array/union/record/map/set/tuple/...), ~60 built-in predicates, i18n (en/es/pt/fr/de). Use with vali-valid-react, vali-valid-vue, or vali-valid-svelte.",
   "main": "dist/cjs/index.js",
   "module": "dist/esm/index.mjs",
   "types": "dist/esm/index.d.mts",
   "exports": {
     ".": {
-      "types": "./dist/esm/index.d.mts",
-      "import": "./dist/esm/index.mjs",
-      "require": {
-        "types": "./dist/cjs/index.d.ts",
-        "default": "./dist/cjs/index.js"
-      }
+      "import": { "types": "./dist/esm/index.d.mts", "default": "./dist/esm/index.mjs" },
+      "require": { "types": "./dist/cjs/index.d.ts", "default": "./dist/cjs/index.js" }
     },
     "./form": {
-      "types": "./dist/esm/form.d.mts",
-      "import": "./dist/esm/form.mjs",
-      "require": {
-        "types": "./dist/cjs/form.d.ts",
-        "default": "./dist/cjs/form.js"
-      }
+      "import": { "types": "./dist/esm/form.d.mts", "default": "./dist/esm/form.mjs" },
+      "require": { "types": "./dist/cjs/form.d.ts", "default": "./dist/cjs/form.js" }
     },
     "./compat": {
-      "types": "./dist/esm/compat.d.mts",
-      "import": "./dist/esm/compat.mjs",
-      "require": {
-        "types": "./dist/cjs/compat.d.ts",
-        "default": "./dist/cjs/compat.js"
-      }
+      "import": { "types": "./dist/esm/compat.d.mts", "default": "./dist/esm/compat.mjs" },
+      "require": { "types": "./dist/cjs/compat.d.ts", "default": "./dist/cjs/compat.js" }
     },
     "./queryparams": {
-      "types": "./dist/esm/queryparams.d.mts",
-      "import": "./dist/esm/queryparams.mjs",
-      "require": {
-        "types": "./dist/cjs/queryparams.d.ts",
-        "default": "./dist/cjs/queryparams.js"
-      }
+      "import": { "types": "./dist/esm/queryparams.d.mts", "default": "./dist/esm/queryparams.mjs" },
+      "require": { "types": "./dist/cjs/queryparams.d.ts", "default": "./dist/cjs/queryparams.js" }
     },
     "./server/express": {
-      "types": "./dist/esm/server-express.d.mts",
-      "import": "./dist/esm/server-express.mjs",
-      "require": {
-        "types": "./dist/cjs/server-express.d.ts",
-        "default": "./dist/cjs/server-express.js"
-      }
+      "import": { "types": "./dist/esm/server-express.d.mts", "default": "./dist/esm/server-express.mjs" },
+      "require": { "types": "./dist/cjs/server-express.d.ts", "default": "./dist/cjs/server-express.js" }
     },
     "./server/fastify": {
-      "types": "./dist/esm/server-fastify.d.mts",
-      "import": "./dist/esm/server-fastify.mjs",
-      "require": {
-        "types": "./dist/cjs/server-fastify.d.ts",
-        "default": "./dist/cjs/server-fastify.js"
-      }
+      "import": { "types": "./dist/esm/server-fastify.d.mts", "default": "./dist/esm/server-fastify.mjs" },
+      "require": { "types": "./dist/cjs/server-fastify.d.ts", "default": "./dist/cjs/server-fastify.js" }
     },
     "./server/nest": {
-      "types": "./dist/esm/server-nest.d.mts",
-      "import": "./dist/esm/server-nest.mjs",
-      "require": {
-        "types": "./dist/cjs/server-nest.d.ts",
-        "default": "./dist/cjs/server-nest.js"
-      }
+      "import": { "types": "./dist/esm/server-nest.d.mts", "default": "./dist/esm/server-nest.mjs" },
+      "require": { "types": "./dist/cjs/server-nest.d.ts", "default": "./dist/cjs/server-nest.js" }
     },
     "./server/node": {
-      "types": "./dist/esm/server-node.d.mts",
-      "import": "./dist/esm/server-node.mjs",
-      "require": {
-        "types": "./dist/cjs/server-node.d.ts",
-        "default": "./dist/cjs/server-node.js"
-      }
+      "import": { "types": "./dist/esm/server-node.d.mts", "default": "./dist/esm/server-node.mjs" },
+      "require": { "types": "./dist/cjs/server-node.d.ts", "default": "./dist/cjs/server-node.js" }
     },
     "./server/koa": {
-      "types": "./dist/esm/server-koa.d.mts",
-      "import": "./dist/esm/server-koa.mjs",
-      "require": {
-        "types": "./dist/cjs/server-koa.d.ts",
-        "default": "./dist/cjs/server-koa.js"
-      }
+      "import": { "types": "./dist/esm/server-koa.d.mts", "default": "./dist/esm/server-koa.mjs" },
+      "require": { "types": "./dist/cjs/server-koa.d.ts", "default": "./dist/cjs/server-koa.js" }
     },
     "./server/hapi": {
-      "types": "./dist/esm/server-hapi.d.mts",
-      "import": "./dist/esm/server-hapi.mjs",
-      "require": {
-        "types": "./dist/cjs/server-hapi.d.ts",
-        "default": "./dist/cjs/server-hapi.js"
-      }
+      "import": { "types": "./dist/esm/server-hapi.d.mts", "default": "./dist/esm/server-hapi.mjs" },
+      "require": { "types": "./dist/cjs/server-hapi.d.ts", "default": "./dist/cjs/server-hapi.js" }
     }
   },
   "files": [
