@@ -3,6 +3,16 @@ import { createRootContext } from './context';
 import type { ParseContext } from './context';
 import type { ParseResult, SafeParseResult, ParseOptions, Severity, Issue } from './types';
 import { valid, INVALID, isAsyncFunction, hasBlockingIssues } from './types';
+
+/**
+ * V8/SpiderMonkey/JavaScriptCore all phrase a real stack-overflow RangeError differently, but
+ * every engine's message contains one of these substrings. Anything else (e.g. Intl's
+ * "Invalid time zone specified") is a different RangeError and must not be treated as overflow.
+ */
+function isStackOverflowError(e: RangeError): boolean {
+  const msg = e.message;
+  return msg.includes('call stack') || msg.includes('too much recursion') || msg.includes('stack size exceeded');
+}
 import { runChecks, runChecksAsync } from './run-checks';
 import { RULE_REGISTRY } from '../registry/rule-registry';
 import { createOptionalSchema } from '../modifiers/optional';
@@ -183,17 +193,25 @@ export abstract class Schema<Output = unknown, Input = Output> {
    * Invokes `this._parse()`, converting an uncaught `RangeError` (stack overflow from a deeply
    * nested/recursive input — e.g. a `lazy()` schema past the depth guard, or a recursion shape
    * the guard doesn't instrument) into a normal invalid result instead of letting it propagate
-   * out of `safeParse()`/`safeParseAsync()`, which must never throw. Only `RangeError` is
-   * converted — other errors (programmer-error guards, etc.) still propagate. See post-ship
-   * audit fix 3.
+   * out of `safeParse()`/`safeParseAsync()`, which must never throw. Only a genuine stack-overflow
+   * `RangeError` is converted (matched by message, below) — any OTHER `RangeError` (e.g.
+   * `Intl.DateTimeFormat` throwing `"Invalid time zone specified"` for a bad `options.timezone`
+   * string passed to `isWeekday()`/`isToday()`/etc. — found via adversarial stress testing: this
+   * used to mislabel that as "input is too deeply nested", which is actively misleading to debug)
+   * still propagates, same as any other programmer-error guard. See post-ship audit fix 3.
    */
   _invokeParse(input: unknown, ctx: ParseContext): ParseResult<Output> | Promise<ParseResult<Output>> {
     const onOverflow = (e: unknown): ParseResult<Output> => {
-      if (e instanceof RangeError) {
+      if (!(e instanceof RangeError)) throw e;
+      if (isStackOverflowError(e)) {
         ctx.addIssue({ code: 'max_depth_exceeded', message: 'Maximum call stack size exceeded — input is too deeply nested' });
         return INVALID;
       }
-      throw e;
+      // Some other RangeError (e.g. Intl.DateTimeFormat rejecting an invalid options.timezone
+      // string) — still must not escape safeParse()/safeParseAsync(), but report its own
+      // message/code instead of mislabeling it as a stack overflow.
+      ctx.addIssue({ code: 'invalid_check_configuration', message: e.message });
+      return INVALID;
     };
     try {
       const result = this._parse(input, ctx);

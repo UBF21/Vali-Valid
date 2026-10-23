@@ -3,6 +3,27 @@
 All notable changes to vali-valid are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
+## [4.7.3] — 2026-10-23
+
+### Fixed
+- An invalid `options.timezone` string (e.g. `'Not/A/Zone'`) passed to `minAge()`/`maxAge()`/
+  `dateBetween()`/`isWeekday()`/`isWeekend()`/`withinNext()`/`withinLast()`/`isToday()` made
+  `Intl.DateTimeFormat` throw a `RangeError`, which `Schema._invokeParse()`'s stack-overflow guard
+  mislabeled as `max_depth_exceeded` ("input is too deeply nested") — a completely misleading
+  error for what is actually a bad timezone string. Now reported as its own
+  `invalid_check_configuration` issue, carrying the real error message. Found via adversarial
+  stress testing.
+- `FormController.validateField()`/`.validateFieldAsync()`/`.validateFieldWithWarnings()`/
+  `.validateFieldWithWarningsAsync()` re-validated the ENTIRE object schema just to read off one
+  field's issues — correct for `.when()` (which needs sibling values via `ctx.parent`), but it
+  meant validating any field awaited every OTHER field's async checks too: one slow async
+  validator anywhere in the form made every other field feel laggy by that same amount. Now
+  scoped to `schema.pick([field])` when the root schema has no object-level cross-field
+  `.refine()`/`.superRefine()` of its own (falls back to the full-object parse otherwise, since a
+  root-level check needs the complete sibling data). `.when()`-dependent fields are unaffected —
+  `ctx.parent` still carries the full raw input regardless of which keys are in the picked shape.
+  Found via adversarial stress testing against the Svelte adapter.
+
 ## [4.7.2] — 2026-10-23
 
 ### Fixed

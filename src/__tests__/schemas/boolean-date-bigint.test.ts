@@ -129,6 +129,14 @@ describe('DateSchema', () => {
     expect(date().isWeekday(undefined, { timezone: 'America/Los_Angeles' }).safeParse(instant).success).toBe(true);
   });
 
+  it('an invalid IANA timezone string reports a clear error, not a mislabeled "max_depth_exceeded" (regression, v4.7.3)', () => {
+    const result = date().isWeekday(undefined, { timezone: 'Not/A/Zone' }).safeParse(new Date());
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues[0].code).toBe('invalid_check_configuration');
+    }
+  });
+
   it('setDefaultTimezone()/getDefaultTimezone() provide the fallback when no per-call timezone is given (v4.7.1)', () => {
     expect(getDefaultTimezone()).toBeUndefined(); // default: runtime's own local timezone
     setDefaultTimezone('America/Los_Angeles');

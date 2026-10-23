@@ -11,9 +11,32 @@ import { flattenIssues } from '../core/error';
  */
 export class FormController<S extends Shape> {
   private watchMap = new Map<string, string[]>();
+  private scopedFieldSchemaCache = new Map<string, ObjectSchema<any> | null>();
 
   constructor(private schema: ObjectSchema<S>) {
     this.buildWatchMap();
+  }
+
+  // `validateField(WithWarnings)(Async)` used to re-`safeParse()` the ENTIRE object just to read
+  // off one field's issues — correct (a `.when()`-dependent field needs its siblings' raw values,
+  // available via `ctx.parent`), but it meant typing into any field awaited every OTHER field's
+  // async checks too: one slow async validator anywhere in the form made every other field feel
+  // laggy by that same amount (found via adversarial stress testing). Fix: `.pick([field])`
+  // narrows the shape to just this field, so only ITS OWN checks run — `ObjectSchema._parse()`
+  // sets `ctx.parent` to the full raw input object regardless of which keys are in `shape`, so
+  // `.when()`/cross-field `.superRefine({ watches })` on that field still see its siblings.
+  // Only safe when the ROOT schema has no object-level `.refine()`/`.superRefine()` of its own
+  // (`_checks`, public for the same rollup-plugin-dts reason as `shape`/`_dependsOn` above) —
+  // those run against the picked schema's OWN output (just this one field), not the full
+  // sibling data, so narrowing would silently break a cross-field check declared at the object
+  // level instead of per-field. Falls back to the original whole-object parse in that case.
+  private scopedFieldSchema(field: keyof S): ObjectSchema<any> | null {
+    const key = String(field);
+    if (this.scopedFieldSchemaCache.has(key)) return this.scopedFieldSchemaCache.get(key)!;
+    const rootChecks = (this.schema as unknown as { _checks: unknown[] })._checks;
+    const scoped = rootChecks.length === 0 ? (this.schema.pick([field as never]) as ObjectSchema<any>).passthrough() : null;
+    this.scopedFieldSchemaCache.set(key, scoped);
+    return scoped;
   }
 
   private buildWatchMap(): void {
@@ -148,7 +171,8 @@ export class FormController<S extends Shape> {
    * (never `null`) when there are none, so callers can unconditionally render it.
    */
   validateFieldWithWarnings(field: keyof S, value: unknown, allData: Record<string, unknown>, options?: ParseOptions): { errors: string[] | null; warnings: string[] } {
-    const result = this.schema.safeParse({ ...allData, [field]: value }, options);
+    const schema = this.scopedFieldSchema(field) ?? this.schema;
+    const result = schema.safeParse({ ...allData, [field]: value }, options);
     return this.fieldIssuesSplit(field, result);
   }
 
@@ -159,7 +183,8 @@ export class FormController<S extends Shape> {
     allData: Record<string, unknown>,
     options?: ParseOptions
   ): Promise<{ errors: string[] | null; warnings: string[] }> {
-    const result = await this.schema.safeParseAsync({ ...allData, [field]: value }, options);
+    const schema = this.scopedFieldSchema(field) ?? this.schema;
+    const result = await schema.safeParseAsync({ ...allData, [field]: value }, options);
     return this.fieldIssuesSplit(field, result);
   }
 

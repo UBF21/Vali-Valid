@@ -45,6 +45,33 @@ describe('FormController', () => {
     expect(await fc.validateFieldWithWarningsAsync('username', 'taken', { username: 'taken' })).toEqual({ errors: null, warnings: ['Username looks similar to a taken one'] });
   });
 
+  it('validateFieldWithWarningsAsync() does not await an unrelated field\'s slow async check (regression, v4.7.3)', async () => {
+    const Schema = object({
+      slowField: string().refine(async (v) => { await new Promise((r) => setTimeout(r, 200)); return v !== 'bad'; }, 'slow check failed'),
+      fastField: string().minLength(1),
+    });
+    const fc = new FormController(Schema);
+    const start = Date.now();
+    const result = await fc.validateFieldWithWarningsAsync('fastField', '', { slowField: 'ok', fastField: '' });
+    expect(Date.now() - start).toBeLessThan(150); // well under slowField's 200ms, proves it wasn't awaited
+    expect(result.errors).toEqual(['The field must have at least 1 characters.']);
+  });
+
+  it('validateFieldWithWarnings() still sees sibling data for a .when()-dependent field after the pick() optimization', () => {
+    const fc = new FormController(UserSchema);
+    expect(fc.validateFieldWithWarnings('state', '', { name: 'Ana', country: 'US', state: '' }).errors).toEqual(['The field must have at least 1 characters.']);
+    expect(fc.validateFieldWithWarnings('state', '', { name: 'Ana', country: 'AR', state: '' }).errors).toBeNull();
+  });
+
+  it('falls back to a full-object parse (no pick() optimization) when the root schema has an object-level cross-field .refine() (regression, v4.7.3)', () => {
+    // If `.pick(['confirm'])` were used here, the picked schema's own output would be
+    // `{confirm}` only — `d.password` would be `undefined` and `.length` would throw, since the
+    // root refine assumes the full object shape. The fallback must parse the full object instead.
+    const Schema = object({ password: string(), confirm: string() }).refine((d) => d.password.length === d.confirm.length, 'Passwords must match length');
+    const fc = new FormController(Schema);
+    expect(() => fc.validateField('confirm', 'b', { password: 'a', confirm: 'b' })).not.toThrow();
+  });
+
   it('flatten() excludes warnings, flattenWarnings() returns them grouped by field, even on a successful result', () => {
     const Schema = object({
       password: string().refine((v) => /[A-Z]/.test(v), 'Weak (no uppercase)', { severity: 'warning' }),
