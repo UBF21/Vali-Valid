@@ -56,6 +56,11 @@ export abstract class Schema<Output = unknown, Input = Output> {
   _checks: Check[] = [];
   _metaInfo: { description?: string; data?: Record<string, unknown> } = {};
   _hasAsyncFlag = false;
+  /** Flipped `true` only by `WhenSchema`'s constructor (see modifiers/when.ts) — `WhenSchema`
+   * itself has no exported runtime identity to `instanceof`-check against, so this getter is the
+   * supported way for a consumer (e.g. a framework adapter deciding whether a field needs
+   * whole-object context to validate) to detect a `.when()`-wrapped schema. */
+  _isWhenFlag = false;
 
   /** Subclass hook: validates/coerces `input` and returns the structural parse result. Called by
    * `_invokeParse()`; implementations do not need to run `this._checks` themselves for leaf schemas
@@ -70,6 +75,10 @@ export abstract class Schema<Output = unknown, Input = Output> {
 
   get _hasAsync(): boolean {
     return this._hasAsyncFlag;
+  }
+
+  get _isWhen(): boolean {
+    return this._isWhenFlag;
   }
 
   _check(code: string, fn: (value: Output, ctx: ParseContext) => boolean, msg?: MessageArg, params?: Record<string, unknown>): this {

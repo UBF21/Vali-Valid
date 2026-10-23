@@ -48,6 +48,7 @@ export function createWhenSchema(SchemaClass: typeof SchemaBase) {
       this.isPredicateAsync = typeof config.is === 'function' && isAsyncFunction(config.is);
       (this as any)._hasAsyncFlag =
         this.isPredicateAsync || base._hasAsync || config.then._hasAsync || (config.otherwise?._hasAsync ?? false);
+      (this as any)._isWhenFlag = true;
     }
 
     // BUG FIX (round-3 stress test): must run `.refine()`/`.superRefine()`/`.check()` chained

@@ -3,6 +3,17 @@
 All notable changes to vali-valid are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
+## [4.3.2] — 2026-10-22
+
+### Added
+- `Schema._isWhen` — public getter, `true` only for a `.when()`-wrapped schema. `WhenSchema`
+  itself has no exported runtime identity (the real class is anonymous inside
+  `createWhenSchema()`'s closure, `modifiers/when.ts`), so `instanceof` has never been possible
+  against it — every framework adapter needing to detect "does this field need whole-object
+  context to validate" had to hand-roll fragile duck-typing (checking for `.fields`/
+  `.config.is`/`.config.then`) against that internal shape. Found doing exactly that in
+  `vali-valid-angular`'s `toFormGroup()`. Same intentional-underscore convention as `_hasAsync`.
+
 ## [4.3.1] — 2026-10-22
 
 ### Fixed

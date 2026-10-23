@@ -31,6 +31,13 @@ describe('.when()', () => {
     expect(typeof emailField.safeParse('x')).toBe('object'); // still a string-typed schema at runtime
   });
 
+  it('_isWhen is true only for a .when()-wrapped schema, not its base/then/otherwise', () => {
+    const base = string();
+    const whenField = base.when('method', { is: 'email', then: string().email() });
+    expect(whenField._isWhen).toBe(true);
+    expect(base._isWhen).toBe(false);
+  });
+
   // Round-6 stress test, bug #11: an `async (...) => boolean` `is` predicate returns a Promise,
   // which is truthy — so without detection, `matches` was always `true` regardless of what the
   // predicate actually resolved to, silently selecting `then` and reporting a wrong-but-valid-
