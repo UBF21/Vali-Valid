@@ -111,4 +111,21 @@ describe('vali-valid/server/koa', () => {
       errors: { body: { email: ['Does not have email format.'] } },
     });
   });
+
+  it('a warning-severity-only failure succeeds (200) and surfaces ctx.state.validatedWarnings (v4.7.2)', async () => {
+    const app = new Koa();
+    const router = new Router();
+    app.use(bodyParser());
+    router.post(
+      '/users',
+      validate({ body: object({ password: string().refine((v) => /[A-Z]/.test(v), 'Weak (no uppercase)', { severity: 'warning' }) }) }),
+      (ctx) => {
+        ctx.body = { data: (ctx.state as any).validated.body, warnings: (ctx.state as any).validatedWarnings };
+      }
+    );
+    app.use(router.routes());
+    const res = await request(app.callback()).post('/users').send({ password: 'longenough' });
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ data: { password: 'longenough' }, warnings: { body: { password: ['Weak (no uppercase)'] } } });
+  });
 });

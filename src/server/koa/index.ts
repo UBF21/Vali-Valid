@@ -52,13 +52,14 @@ export function validate(sources: ValidationSources, options?: ValidateOptions) 
       ctx.status = 400;
       if (options?.problemDetails) {
         ctx.set?.('Content-Type', PROBLEM_DETAILS_CONTENT_TYPE);
-        ctx.body = toProblemDetails(outcome.errors, options.problemDetails);
+        ctx.body = toProblemDetails(outcome.errors, options.problemDetails, outcome.warnings);
       } else {
-        ctx.body = { errors: outcome.errors };
+        ctx.body = { errors: outcome.errors, ...(outcome.warnings ? { warnings: outcome.warnings } : {}) };
       }
       return;
     }
     ctx.state.validated = outcome.data;
+    if (outcome.warnings) ctx.state.validatedWarnings = outcome.warnings;
     await next();
   };
 }

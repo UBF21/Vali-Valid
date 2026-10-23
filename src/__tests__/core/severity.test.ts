@@ -107,6 +107,18 @@ describe('Severity levels', () => {
     if (!result.success) expect(result.error.warnings).toEqual([]);
   });
 
+  it('ValiValidError.flatten() excludes warnings, .flattenWarnings() returns them grouped by field (v4.7.2)', () => {
+    const schema = object({
+      password: string().refine((v) => v.length >= 8, 'Too short').refine((v) => /[A-Z]/.test(v), 'Weak (no uppercase)', { severity: 'warning' }),
+    });
+    const result = schema.safeParse({ password: 'short' });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.flatten()).toEqual({ password: ['Too short'] });
+      expect(result.error.flattenWarnings()).toEqual({ password: ['Weak (no uppercase)'] });
+    }
+  });
+
   it('a success result with no warnings at all omits the warnings field entirely (not an empty array)', () => {
     const result = string().minLength(2).safeParse('ok');
     expect(result.success).toBe(true);

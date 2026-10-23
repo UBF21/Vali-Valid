@@ -55,10 +55,18 @@ export class ValiValidPipe implements PipeTransform<unknown, Promise<unknown>> {
 
   async transform(value: unknown, metadata: ArgumentMetadata): Promise<unknown> {
     const result = await this.schema.safeParseAsync(value);
+    // Severity (v4.6.0) note: a SUCCESS result's non-blocking `result.warnings` (if any) have no
+    // sibling slot to ride along in here — Nest injects this method's return value VERBATIM as
+    // the decorated parameter's value, so there's no room to also attach warnings without
+    // changing that parameter's type for every consumer. Unlike Express/Fastify/Koa/Node, there's
+    // no separate request property this pipe can reach into either. If you need success-path
+    // warnings in Nest, call the schema's own `safeParseAsync()` directly inside the handler.
     if (result.success) return result.data;
     const key = this.errorKey ?? METADATA_TYPE_TO_ERROR_KEY[metadata.type] ?? 'value';
     const errors = { [key]: result.error.flatten() };
-    throw new BadRequestException(this.options?.problemDetails ? toProblemDetails(errors, this.options.problemDetails) : { errors });
+    const warningsFlat = result.error.flattenWarnings();
+    const warnings = Object.keys(warningsFlat).length > 0 ? { [key]: warningsFlat } : undefined;
+    throw new BadRequestException(this.options?.problemDetails ? toProblemDetails(errors, this.options.problemDetails, warnings) : { errors, ...(warnings ? { warnings } : {}) });
   }
 }
 

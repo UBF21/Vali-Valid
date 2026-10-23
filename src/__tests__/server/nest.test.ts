@@ -82,6 +82,21 @@ describe('vali-valid/server/nest — ValiValidPipe', () => {
     }
   });
 
+  it('a failure mixing a blocking error with a warning on the same field includes "warnings" in the thrown body (v4.7.2)', async () => {
+    const pipe = new ValiValidPipe(
+      object({ email: string().email(), password: string().refine((v) => /[A-Z]/.test(v), 'Weak (no uppercase)', { severity: 'warning' }) })
+    );
+    try {
+      await pipe.transform({ email: 'nope', password: 'longenough' }, metadata('body'));
+      expect.unreachable();
+    } catch (e) {
+      expect((e as BadRequestException).getResponse()).toEqual({
+        errors: { body: { email: ['Does not have email format.'] } },
+        warnings: { body: { password: ['Weak (no uppercase)'] } },
+      });
+    }
+  });
+
   it('{ problemDetails: { title, detail } } overrides those fields, keeps the default type', async () => {
     const pipe = new ValiValidPipe(object({ email: string().email() }), undefined, {
       problemDetails: { title: 'Custom Title', detail: 'Custom detail.' },

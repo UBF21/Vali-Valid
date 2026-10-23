@@ -3,6 +3,40 @@
 All notable changes to vali-valid are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
+## [4.7.2] — 2026-10-23
+
+### Fixed
+- `FormController.validateField()`/`.validateFieldAsync()` incorrectly mixed a `'warning'`/
+  `'info'`-severity (Severity, v4.6.0) issue into the returned error messages for a field — a
+  check with ONLY a non-blocking warning on a field was invisible entirely (the field reported no
+  error, correctly, but a MIXED error+warning on the same field had the warning's message folded
+  in as if it were a blocking error too). Found while wiring Severity support into the framework
+  adapters. `ValiValidError.flatten()` had the same gap — a warning mixed with a blocking error on
+  the same field showed up in the error map too.
+
+### Added
+- `FormController.validateFieldWithWarnings()`/`.validateFieldWithWarningsAsync()` — like
+  `validateField()`, but returns `{ errors: string[] | null; warnings: string[] }` from a single
+  parse call, so a form adapter doesn't have to re-parse to get both.
+- `FormController.flattenWarnings(result)` — like `.flatten()`, but for the non-blocking subset;
+  works on a SUCCESS result too (unlike `.flatten()`, which only has anything to show on failure).
+- `ValiValidError.flattenWarnings()` — same grouping as `.flatten()`, for `.warnings` instead of
+  the blocking subset.
+- `flattenIssues(issues)` — the shared grouping helper both of the above now go through, exported
+  from `core/error.ts` for any consumer that already has a flat `Issue[]` and wants the same
+  `{ <path>: string[] }` shape without going through a `ValiValidError`.
+- **All 6 server adapters now surface Severity's non-blocking warnings**, not just errors:
+  `ValidationOutcome` (`server/core.ts`) gained an optional `warnings` field (grouped by
+  source then field, same shape as `errors`), and each adapter threads it through to wherever it
+  already exposes validated data/errors — `req.validated` gains a sibling `req.validatedWarnings`
+  (Express/Fastify), `ctx.state.validatedWarnings` (Koa), the raw-Node handler's new 4th argument
+  (Node), and the failure body's `warnings` key (all 6, plus `toProblemDetails()`'s envelope).
+  **Known limitation on 2 adapters:** Hapi's `pre` mechanism and Nest's `ValiValidPipe` both
+  return/inject their SUCCESS value verbatim as the final parameter — there's no sibling slot to
+  attach warnings to without changing that value's shape for every existing consumer, so
+  success-path warnings aren't exposed there (failure-path warnings work on both, same as every
+  other adapter) — documented inline at each call site.
+
 ## [4.7.1] — 2026-10-23
 
 ### Added

@@ -211,6 +211,18 @@ describe('vali-valid/server/node', () => {
     });
   });
 
+  it('a warning-severity-only failure succeeds (200) and passes warnings as the handler\'s 4th argument (v4.7.2)', async () => {
+    const port = await listen(
+      withValidation({ body: object({ password: string().refine((v) => /[A-Z]/.test(v), 'Weak (no uppercase)', { severity: 'warning' }) }) }, (req, res, validated, warnings) => {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ data: validated.body, warnings }));
+      })
+    );
+    const res = await request(port, { method: 'POST', path: '/', body: { password: 'longenough' } });
+    expect(res.status).toBe(200);
+    expect(res.json).toEqual({ data: { password: 'longenough' }, warnings: { body: { password: ['Weak (no uppercase)'] } } });
+  });
+
   it('an unconfigured headers source is never READ off req, even though it exists on every real IncomingMessage', async () => {
     class FakeReq extends EventEmitter {
       url = '/';

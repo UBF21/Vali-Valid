@@ -1,5 +1,6 @@
 import type { ObjectSchema, Shape } from '../schemas/object';
-import type { ParseOptions, SafeParseResult } from '../core/types';
+import type { Issue, ParseOptions, SafeParseResult } from '../core/types';
+import { flattenIssues } from '../core/error';
 
 /**
  * Integration surface for building a real-time form UI on top of an `ObjectSchema`. Wraps a
@@ -94,24 +95,34 @@ export class FormController<S extends Shape> {
     return result.success ? null : result.error.issues.map((i) => i.message);
   }
 
-  // Shared by validateField/validateFieldAsync: pulls just `field`'s messages out of a parse result.
-  private fieldIssues(field: keyof S, result: SafeParseResult<any>): string[] | null {
-    if (result.success) return null;
+  // Shared by validateField(Async)/validateFieldWithWarnings(Async): splits a parse result's
+  // issues for `field` into blocking (`errors`) and non-blocking (`warnings`) messages. A SUCCESS
+  // result still carries `warnings` (Severity's non-blocking issues ride along on success too —
+  // see core/types.ts's SafeParseResult) — those are NOT discarded here, unlike the pre-v4.7.2
+  // version of this method, which only ever looked at `result.error` and so was blind to any
+  // warning that didn't also co-occur with a blocking error on the same parse.
+  private fieldIssuesSplit(field: keyof S, result: SafeParseResult<any>): { errors: string[] | null; warnings: string[] } {
     const key = String(field);
-    const issues = result.error.issues.filter((i) => i.path[0] === key);
-    return issues.length > 0 ? issues.map((i) => i.message) : null;
+    const forField = (issues: Issue[]) => issues.filter((i) => i.path[0] === key);
+    if (result.success) {
+      return { errors: null, warnings: forField(result.warnings ?? []).map((i) => i.message) };
+    }
+    const errors = forField(result.error.issues.filter((i) => !i.severity || i.severity === 'error')).map((i) => i.message);
+    const warnings = forField(result.error.warnings).map((i) => i.message);
+    return { errors: errors.length > 0 ? errors : null, warnings };
   }
 
   /**
    * Validates a single field's new `value` against the full `allData` snapshot (needed because
    * `.when()`-dependent fields require sibling values to evaluate correctly), and returns just
    * that field's error messages. Intended for on-blur/on-change validation of one input at a
-   * time without re-rendering the whole form's error state.
+   * time without re-rendering the whole form's error state. A `'warning'`/`'info'`-severity issue
+   * on this field is never included here — use `validateFieldWithWarnings()` to get both in one
+   * parse call.
    * @returns `null` if the field is valid, otherwise its list of error messages.
    */
   validateField(field: keyof S, value: unknown, allData: Record<string, unknown>, options?: ParseOptions): string[] | null {
-    const result = this.schema.safeParse({ ...allData, [field]: value }, options);
-    return this.fieldIssues(field, result);
+    return this.validateFieldWithWarnings(field, value, allData, options).errors;
   }
 
   /**
@@ -126,18 +137,50 @@ export class FormController<S extends Shape> {
     allData: Record<string, unknown>,
     options?: ParseOptions
   ): Promise<string[] | null> {
+    return (await this.validateFieldWithWarningsAsync(field, value, allData, options)).errors;
+  }
+
+  /**
+   * Like `validateField()`, but returns this field's non-blocking (`'warning'`/`'info'`-severity)
+   * messages alongside its blocking errors, from a SINGLE parse call — calling `validateField()`
+   * and then trying to read warnings off its result separately isn't possible, since
+   * `validateField()` only returns `string[] | null`, not the full result. `warnings` is `[]`
+   * (never `null`) when there are none, so callers can unconditionally render it.
+   */
+  validateFieldWithWarnings(field: keyof S, value: unknown, allData: Record<string, unknown>, options?: ParseOptions): { errors: string[] | null; warnings: string[] } {
+    const result = this.schema.safeParse({ ...allData, [field]: value }, options);
+    return this.fieldIssuesSplit(field, result);
+  }
+
+  /** Async counterpart of `validateFieldWithWarnings()`. */
+  async validateFieldWithWarningsAsync(
+    field: keyof S,
+    value: unknown,
+    allData: Record<string, unknown>,
+    options?: ParseOptions
+  ): Promise<{ errors: string[] | null; warnings: string[] }> {
     const result = await this.schema.safeParseAsync({ ...allData, [field]: value }, options);
-    return this.fieldIssues(field, result);
+    return this.fieldIssuesSplit(field, result);
   }
 
   /**
    * Use case: converting a `safeParse`/`validateAll` result into the `{ fieldName: string[] }`
    * shape a form UI renders directly under each input. Returns `{}` on success, so callers can
-   * unconditionally spread/assign it into error state without an extra success check.
+   * unconditionally spread/assign it into error state without an extra success check. Blocking
+   * issues only — see `flattenWarnings()` for the non-blocking subset.
    */
   flatten(result: SafeParseResult<any>): Record<string, string[]> {
     if (result.success) return {};
     return result.error.flatten();
+  }
+
+  /**
+   * Like `flatten()`, but for the `'warning'`/`'info'`-severity subset — works on a SUCCESS
+   * result too (unlike `flatten()`, which only has anything to show on failure), since Severity's
+   * non-blocking issues ride along on a successful `safeParse()` as well.
+   */
+  flattenWarnings(result: SafeParseResult<any>): Record<string, string[]> {
+    return flattenIssues(result.success ? (result.warnings ?? []) : result.error.warnings);
   }
 
   /**

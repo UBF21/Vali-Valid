@@ -18,6 +18,43 @@ describe('FormController', () => {
     expect(fc.validateField('name', 'Ana', { name: 'Ana', country: 'AR', state: '' })).toBeNull();
   });
 
+  it('validateField() never mixes a warning-severity issue into its error messages (v4.7.2 fix)', () => {
+    const Schema = object({
+      password: string().refine((v) => v.length >= 8, 'Too short').refine((v) => /[A-Z]/.test(v), 'Weak (no uppercase)', { severity: 'warning' }),
+    });
+    const fc = new FormController(Schema);
+    // too short AND weak — only the blocking error should come back, not the warning mixed in
+    expect(fc.validateField('password', 'short', { password: 'short' })).toEqual(['Too short']);
+    // long enough but still weak — the warning alone must NOT make validateField() report an error
+    expect(fc.validateField('password', 'longenough', { password: 'longenough' })).toBeNull();
+  });
+
+  it('validateFieldWithWarnings() returns both in one parse call, warnings never null', () => {
+    const Schema = object({
+      password: string().refine((v) => v.length >= 8, 'Too short').refine((v) => /[A-Z]/.test(v), 'Weak (no uppercase)', { severity: 'warning' }),
+    });
+    const fc = new FormController(Schema);
+    expect(fc.validateFieldWithWarnings('password', 'longenough', { password: 'longenough' })).toEqual({ errors: null, warnings: ['Weak (no uppercase)'] });
+    expect(fc.validateFieldWithWarnings('password', 'short', { password: 'short' })).toEqual({ errors: ['Too short'], warnings: ['Weak (no uppercase)'] });
+    expect(fc.validateFieldWithWarnings('password', 'LONGENOUGH1', { password: 'LONGENOUGH1' })).toEqual({ errors: null, warnings: [] });
+  });
+
+  it('validateFieldWithWarningsAsync() works the same way for an async warning check', async () => {
+    const Schema = object({ username: string().refine(async (v) => v !== 'taken', 'Username looks similar to a taken one', { severity: 'warning' }) });
+    const fc = new FormController(Schema);
+    expect(await fc.validateFieldWithWarningsAsync('username', 'taken', { username: 'taken' })).toEqual({ errors: null, warnings: ['Username looks similar to a taken one'] });
+  });
+
+  it('flatten() excludes warnings, flattenWarnings() returns them grouped by field, even on a successful result', () => {
+    const Schema = object({
+      password: string().refine((v) => /[A-Z]/.test(v), 'Weak (no uppercase)', { severity: 'warning' }),
+    });
+    const fc = new FormController(Schema);
+    const result = Schema.safeParse({ password: 'longenough' });
+    expect(fc.flatten(result)).toEqual({});
+    expect(fc.flattenWarnings(result)).toEqual({ password: ['Weak (no uppercase)'] });
+  });
+
   it('watchersOf() returns fields whose .when() depends on the given field', () => {
     const fc = new FormController(UserSchema);
     expect(fc.watchersOf('country')).toEqual(['state']);

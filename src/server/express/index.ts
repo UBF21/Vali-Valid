@@ -9,6 +9,9 @@ export interface ExpressLikeRequest {
   params?: unknown;
   headers?: unknown;
   validated?: Record<string, unknown>;
+  /** `'warning'`/`'info'`-severity (Severity, v4.6.0) issues from a successful validation, keyed
+   * by source then field — absent when there are none. */
+  validatedWarnings?: Record<string, Record<string, string[]>>;
 }
 
 /** Structural Express `Response` shape — same zero-dependency reasoning as `ExpressLikeRequest`.
@@ -56,13 +59,14 @@ export function validate(sources: ValidationSources, options?: ValidateOptions) 
     if (!outcome.success) {
       if (options?.problemDetails) {
         res.set?.('Content-Type', PROBLEM_DETAILS_CONTENT_TYPE);
-        res.status(400).json(toProblemDetails(outcome.errors, options.problemDetails));
+        res.status(400).json(toProblemDetails(outcome.errors, options.problemDetails, outcome.warnings));
       } else {
-        res.status(400).json({ errors: outcome.errors });
+        res.status(400).json({ errors: outcome.errors, ...(outcome.warnings ? { warnings: outcome.warnings } : {}) });
       }
       return;
     }
     req.validated = outcome.data;
+    if (outcome.warnings) req.validatedWarnings = outcome.warnings;
     next();
   };
 }

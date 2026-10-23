@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { validateSources, toProblemDetails, PROBLEM_DETAILS_CONTENT_TYPE, type ValidationSources, type ProblemDetailsOptions } from '../core';
+import { validateSources, toProblemDetails, PROBLEM_DETAILS_CONTENT_TYPE, type ValidationSources, type ValidationOutcome, type ProblemDetailsOptions } from '../core';
 import { queryParamsFromSearchParams } from '../../queryparams/index';
 
 /** Default cap on a request body's size — same ballpark as Express's own `json()` body-parser
@@ -99,9 +99,24 @@ function sendBodyReadError(res: ServerResponse, err: unknown): void {
   sendJson(res, 400, { errors: { body: { '': ['Invalid JSON body.'] } } });
 }
 
+function sendValidationFailure(res: ServerResponse, outcome: Extract<ValidationOutcome, { success: false }>, options?: NodeValidationOptions): void {
+  if (options?.problemDetails) {
+    sendJson(res, 400, toProblemDetails(outcome.errors, options.problemDetails, outcome.warnings), PROBLEM_DETAILS_CONTENT_TYPE);
+  } else {
+    sendJson(res, 400, { errors: outcome.errors, ...(outcome.warnings ? { warnings: outcome.warnings } : {}) });
+  }
+}
+
 export function withValidation(
   sources: ValidationSources,
-  handler: (req: IncomingMessage, res: ServerResponse, validated: Record<string, unknown>) => void | Promise<void>,
+  handler: (
+    req: IncomingMessage,
+    res: ServerResponse,
+    validated: Record<string, unknown>,
+    /** `'warning'`/`'info'`-severity (Severity, v4.6.0) issues from this successful validation,
+     * keyed by source then field — absent when there are none. */
+    warnings?: Record<string, Record<string, string[]>>,
+  ) => void | Promise<void>,
   options?: NodeValidationOptions
 ) {
   const maxBodyBytes = options?.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
@@ -119,13 +134,9 @@ export function withValidation(
     const headers = sources.headers ? req.headers : undefined;
     const outcome = await validateSources(sources, { body, query, params: sources.params ? params : undefined, headers });
     if (!outcome.success) {
-      if (options?.problemDetails) {
-        sendJson(res, 400, toProblemDetails(outcome.errors, options.problemDetails), PROBLEM_DETAILS_CONTENT_TYPE);
-      } else {
-        sendJson(res, 400, { errors: outcome.errors });
-      }
+      sendValidationFailure(res, outcome, options);
       return;
     }
-    await handler(req, res, outcome.data);
+    await handler(req, res, outcome.data, outcome.warnings);
   };
 }

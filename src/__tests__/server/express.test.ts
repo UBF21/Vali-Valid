@@ -41,6 +41,11 @@ function buildApp() {
     validate({ body: object({ email: string().email() }) }, { problemDetails: { title: 'Custom Title', detail: 'Custom detail.' } }),
     (req, res) => res.json((req as any).validated.body)
   );
+  app.post(
+    '/users-warning',
+    validate({ body: object({ password: string().refine((v) => /[A-Z]/.test(v), 'Weak (no uppercase)', { severity: 'warning' }) }) }),
+    (req, res) => res.json({ data: (req as any).validated.body, warnings: (req as any).validatedWarnings })
+  );
   return app;
 }
 
@@ -112,5 +117,11 @@ describe('vali-valid/server/express', () => {
     const res = await request(buildApp()).post('/users-problem-details-custom').send({ email: 'nope' });
     expect(res.status).toBe(400);
     expect(res.body).toMatchObject({ type: 'about:blank', title: 'Custom Title', detail: 'Custom detail.' });
+  });
+
+  it('a warning-severity-only failure succeeds (200) and surfaces req.validatedWarnings (v4.7.2)', async () => {
+    const res = await request(buildApp()).post('/users-warning').send({ password: 'longenough' });
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ data: { password: 'longenough' }, warnings: { body: { password: ['Weak (no uppercase)'] } } });
   });
 });

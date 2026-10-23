@@ -119,4 +119,16 @@ describe('vali-valid/server/fastify', () => {
       errors: { body: { email: ['Does not have email format.'] } },
     });
   });
+
+  it('a warning-severity-only failure succeeds (200) and surfaces request.validatedWarnings (v4.7.2)', async () => {
+    const app = Fastify();
+    app.post(
+      '/users',
+      { preHandler: validate({ body: object({ password: string().refine((v) => /[A-Z]/.test(v), 'Weak (no uppercase)', { severity: 'warning' }) }) }) },
+      (req, reply) => reply.send({ data: (req as any).validated.body, warnings: (req as any).validatedWarnings })
+    );
+    const res = await app.inject({ method: 'POST', url: '/users', payload: { password: 'longenough' } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ data: { password: 'longenough' }, warnings: { body: { password: ['Weak (no uppercase)'] } } });
+  });
 });

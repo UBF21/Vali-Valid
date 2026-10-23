@@ -1,4 +1,5 @@
 import type { AnySchema } from '../core/schema';
+import { flattenIssues } from '../core/error';
 
 /** The 4 request sources a backend endpoint can validate. Every field is optional — a field left
  * unset means that source is never touched: not read, not validated, never appears in the
@@ -19,9 +20,13 @@ export interface RawSources {
   headers?: unknown;
 }
 
+/** `'warning'`/`'info'`-severity issues (Severity, v4.6.0), grouped the same way as `errors` —
+ * keyed by source, then by field. Present only when at least one source produced a non-blocking
+ * issue; absent (not an empty object) otherwise, same "absent means none" convention used
+ * elsewhere in this codebase. */
 export type ValidationOutcome =
-  | { success: true; data: Record<string, unknown> }
-  | { success: false; errors: Record<string, Record<string, string[]>> };
+  | { success: true; data: Record<string, unknown>; warnings?: Record<string, Record<string, string[]>> }
+  | { success: false; errors: Record<string, Record<string, string[]>>; warnings?: Record<string, Record<string, string[]>> };
 
 /** Opt-in extra fields for `toProblemDetails()`'s RFC 7807 envelope — all optional, with
  * reasonable defaults so `{ problemDetails: true }` alone is enough to opt in. */
@@ -40,7 +45,11 @@ export const PROBLEM_DETAILS_CONTENT_TYPE = 'application/problem+json';
  * extension member — RFC 7807 explicitly allows additional members beyond the 5 standard ones —
  * so a consumer already reading the plain `{ errors }` shape keeps working unchanged; this is
  * purely additive wrapping, opted into per-call via each adapter's `problemDetails` option. */
-export function toProblemDetails(errors: Record<string, Record<string, string[]>>, options?: ProblemDetailsOptions | boolean) {
+export function toProblemDetails(
+  errors: Record<string, Record<string, string[]>>,
+  options?: ProblemDetailsOptions | boolean,
+  warnings?: Record<string, Record<string, string[]>>,
+) {
   const opts = typeof options === 'object' ? options : undefined;
   return {
     type: opts?.type ?? 'about:blank',
@@ -48,6 +57,7 @@ export function toProblemDetails(errors: Record<string, Record<string, string[]>
     status: 400,
     detail: opts?.detail ?? 'One or more fields failed validation.',
     errors,
+    ...(warnings ? { warnings } : {}),
   };
 }
 
@@ -72,11 +82,19 @@ export async function validateSources(sources: ValidationSources, raw: RawSource
 
   const data: Record<string, unknown> = {};
   const errors: Record<string, Record<string, string[]>> = {};
+  const warnings: Record<string, Record<string, string[]>> = {};
   for (const { key, result } of settled) {
-    if (result.success) data[key] = result.data;
-    else errors[key] = result.error.flatten();
+    if (result.success) {
+      data[key] = result.data;
+      if (result.warnings?.length) warnings[key] = flattenIssues(result.warnings);
+    } else {
+      errors[key] = result.error.flatten();
+      const w = result.error.flattenWarnings();
+      if (Object.keys(w).length > 0) warnings[key] = w;
+    }
   }
 
-  if (Object.keys(errors).length > 0) return { success: false, errors };
-  return { success: true, data };
+  const warningsField = Object.keys(warnings).length > 0 ? { warnings } : {};
+  if (Object.keys(errors).length > 0) return { success: false, errors, ...warningsField };
+  return { success: true, data, ...warningsField };
 }

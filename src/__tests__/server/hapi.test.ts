@@ -118,4 +118,33 @@ describe('vali-valid/server/hapi', () => {
       errors: { body: { email: ['Does not have email format.'] } },
     });
   });
+
+  it('a failure mixing a blocking error with a warning on another field includes "warnings" in the response body (v4.7.2)', async () => {
+    const s = Hapi.server();
+    server = s;
+    s.route({
+      method: 'POST',
+      path: '/users',
+      options: {
+        pre: [
+          {
+            method: validate({
+              body: object({
+                email: string().email(),
+                password: string().refine((v) => /[A-Z]/.test(v), 'Weak (no uppercase)', { severity: 'warning' }),
+              }),
+            }),
+            assign: 'validated',
+          },
+        ],
+      },
+      handler: (request) => (request.pre as any).validated.body,
+    });
+    const res = await s.inject({ method: 'POST', url: '/users', payload: { email: 'nope', password: 'longenough' } });
+    expect(res.statusCode).toBe(400);
+    expect(res.result).toEqual({
+      errors: { body: { email: ['Does not have email format.'] } },
+      warnings: { body: { password: ['Weak (no uppercase)'] } },
+    });
+  });
 });

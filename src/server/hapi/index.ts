@@ -60,12 +60,20 @@ export function validate(sources: ValidationSources, options?: ValidateOptions) 
     const outcome = await validateSources(sources, raw);
     if (!outcome.success) {
       if (options?.problemDetails) {
-        const res = h.response(toProblemDetails(outcome.errors, options.problemDetails)).code(400);
+        const res = h.response(toProblemDetails(outcome.errors, options.problemDetails, outcome.warnings)).code(400);
         res.type?.(PROBLEM_DETAILS_CONTENT_TYPE);
         return res.takeover();
       }
-      return h.response({ errors: outcome.errors }).code(400).takeover();
+      return h.response({ errors: outcome.errors, ...(outcome.warnings ? { warnings: outcome.warnings } : {}) }).code(400).takeover();
     }
+    // Severity (v4.6.0) note: a SUCCESS result's non-blocking `outcome.warnings` (if any) have no
+    // sibling slot to ride along in here — Hapi's `pre` mechanism assigns this return value
+    // VERBATIM to `request.pre.<assign>`, so changing its shape (e.g. wrapping it in
+    // `{ data, warnings }`) would break every existing `request.pre.validated.body`-style
+    // consumer. Unlike Express/Fastify/Koa/Node (which attach a separate `req.validated`
+    // sibling), there's no equivalent free slot on this adapter's return value. If you need
+    // success-path warnings in Hapi, call `vv`'s schema directly inside the handler instead of
+    // relying on this `pre` method for that case.
     return outcome.data;
   };
 }
