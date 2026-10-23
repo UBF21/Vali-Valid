@@ -3,6 +3,7 @@ import { INVALID, describeReceivedType } from '../core/types';
 import type { ParseContext } from '../core/context';
 import type { ParseResult } from '../core/types';
 import { validateDateAfter, validateDateBefore } from '../validators/date';
+import { getDisplayNameResolver } from '../i18n/index';
 
 // `unknown` (not `any`) in the Output position — `Schema<any, any>` breaks structural
 // assignability for every concrete schema subclass due to variance in the base class's
@@ -369,7 +370,7 @@ export class ObjectSchema<S extends Shape> extends Schema<InferShapeOutput<S>> {
       const ref = (data as any)[refField];
       if (!(value instanceof Date) || !(ref instanceof Date)) return;
       if (!validateDateAfter(value, ref)) {
-        ctx.addIssue({ code: 'dateAfterField', path: [String(field)], message: msg, params: { field: String(refField) } });
+        ctx.addIssue({ code: 'dateAfterField', path: [String(field)], message: msg, params: { field: getDisplayNameResolver()(String(refField)) } });
       }
     });
   }
@@ -382,7 +383,7 @@ export class ObjectSchema<S extends Shape> extends Schema<InferShapeOutput<S>> {
       const ref = (data as any)[refField];
       if (!(value instanceof Date) || !(ref instanceof Date)) return;
       if (!validateDateBefore(value, ref)) {
-        ctx.addIssue({ code: 'dateBeforeField', path: [String(field)], message: msg, params: { field: String(refField) } });
+        ctx.addIssue({ code: 'dateBeforeField', path: [String(field)], message: msg, params: { field: getDisplayNameResolver()(String(refField)) } });
       }
     });
   }

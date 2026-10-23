@@ -34,6 +34,22 @@ export class DateSchema extends Schema<Date> {
   dateAfter(ref: Date, msg?: string) { return this._check('dateAfter', (val) => v.validateDateAfter(val, ref), msg, { ref }); }
   /** Fails unless `value < ref` (strictly before — exclusive bound; `value === ref` fails). */
   dateBefore(ref: Date, msg?: string) { return this._check('dateBefore', (val) => v.validateDateBefore(val, ref), msg, { ref }); }
+  /** Fails unless `value` (a birthdate) is at least `years` years ago — "age >= years". */
+  minAge(years: number, msg?: string) { return this._check('minAge', (val) => v.validateMinAge(val, years), msg, { years }); }
+  /** Fails unless `value` (a birthdate) is at most `years` years ago — "age <= years". */
+  maxAge(years: number, msg?: string) { return this._check('maxAge', (val) => v.validateMaxAge(val, years), msg, { years }); }
+  /** Fails unless `from <= value <= to` (inclusive both ends) — a convenience combo over chaining `.minDate()`/`.maxDate()`. */
+  dateBetween(from: Date, to: Date, msg?: string) { return this._check('dateBetween', (val) => v.validateDateBetween(val, from, to), msg, { from, to }); }
+  /** Fails unless `value` falls on Monday-Friday (local time). */
+  isWeekday(msg?: string) { return this._check('isWeekday', v.validateIsWeekday, msg); }
+  /** Fails unless `value` falls on Saturday or Sunday (local time). */
+  isWeekend(msg?: string) { return this._check('isWeekend', v.validateIsWeekend, msg); }
+  /** Fails unless `value` is strictly in the future but no more than `ms` milliseconds from now. */
+  withinNext(ms: number, msg?: string) { return this._check('withinNext', (val) => v.validateWithinNext(val, ms), msg, { ms }); }
+  /** Fails unless `value` is strictly in the past but no more than `ms` milliseconds ago. */
+  withinLast(ms: number, msg?: string) { return this._check('withinLast', (val) => v.validateWithinLast(val, ms), msg, { ms }); }
+  /** Fails unless `value` falls on today's calendar date (local time). */
+  isToday(msg?: string) { return this._check('isToday', v.validateIsToday, msg); }
 }
 
 export function date(): DateSchema {

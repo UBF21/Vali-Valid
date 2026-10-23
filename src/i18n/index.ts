@@ -35,6 +35,27 @@ export function getLocale(): Locale {
     return _locale;
 }
 
+/** Identity by default — returns `field` unchanged. */
+let _displayNameResolver: (field: string) => string = (field) => field;
+
+/**
+ * Sets a global transform applied to a raw field name before it's interpolated into a message
+ * template — e.g. `'startDate'` -> `'Start Date'`. Only affects checks that interpolate a SIBLING
+ * field's name into their own message (today: `ObjectSchema.dateAfterField()`/`.dateBeforeField()`
+ * — the field names used as a path/error key are never transformed, only the name shown inside
+ * the message text itself). Same SSR caveat as `setLocale()`: this mutates shared module state,
+ * so don't call it from inside a concurrent-request server process; set it once at startup.
+ */
+export function setDisplayNameResolver(resolver: (field: string) => string): void {
+    _displayNameResolver = resolver;
+}
+
+/** Reads the current global display-name resolver set via `setDisplayNameResolver()` (default:
+ * identity — returns the field name unchanged). */
+export function getDisplayNameResolver(): (field: string) => string {
+    return _displayNameResolver;
+}
+
 /**
  * Retrieves the error message for the given validation key in the global default locale (the
  * one set via `setLocale()`). Same SSR caveat as `setLocale()` applies — prefer

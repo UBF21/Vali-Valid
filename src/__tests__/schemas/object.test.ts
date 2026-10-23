@@ -4,7 +4,7 @@ import { string } from '../../schemas/string';
 import { number } from '../../schemas/number';
 import { date } from '../../schemas/date';
 import { coerce } from '../../coerce/index';
-import { setLocale } from '../../i18n/index';
+import { setLocale, setDisplayNameResolver } from '../../i18n/index';
 import { registerValidatorAsync } from '../../registry/index';
 
 describe('ObjectSchema', () => {
@@ -200,6 +200,33 @@ describe('ObjectSchema', () => {
         }
       } finally {
         setLocale('en');
+      }
+    });
+
+    it("setDisplayNameResolver() transforms the reference field's name inside the default message (v4.7.0), not the issue's path/params key", () => {
+      setDisplayNameResolver((field) => (field === 'start' ? 'Start Date' : field));
+      try {
+        const S = object({ start: coerce.date(), end: coerce.date() }).dateAfterField('end', 'start');
+        const result = S.safeParse({ start: '2026-01-02', end: '2026-01-01' });
+        expect(result.success).toBe(false);
+        if (!result.success) {
+          expect(result.error.issues[0].message).toContain('Start Date');
+          expect(result.error.issues[0].path).toEqual(['end']); // path is never transformed, only the display text
+        }
+      } finally {
+        setDisplayNameResolver((field) => field);
+      }
+    });
+
+    it('an explicit msg argument bypasses the resolver entirely (resolver only affects the default-template message)', () => {
+      setDisplayNameResolver((field) => `RESOLVED(${field})`);
+      try {
+        const S = object({ start: coerce.date(), end: coerce.date() }).dateAfterField('end', 'start', 'end must be after start');
+        const result = S.safeParse({ start: '2026-01-02', end: '2026-01-01' });
+        expect(result.success).toBe(false);
+        if (!result.success) expect(result.error.issues[0].message).toBe('end must be after start');
+      } finally {
+        setDisplayNameResolver((field) => field);
       }
     });
 

@@ -1,8 +1,23 @@
 import type { ExecutionContext, PipeTransform, ArgumentMetadata } from '@nestjs/common';
 import { BadRequestException, createParamDecorator } from '@nestjs/common';
 import type { AnySchema } from '../../core/schema';
+import { toProblemDetails, type ProblemDetailsOptions } from '../core';
 
 type ErrorKey = 'body' | 'query' | 'params' | 'headers';
+
+export interface ValiValidPipeOptions {
+  /** Wraps the thrown `BadRequestException`'s body in an RFC 7807 Problem Details envelope
+   * (`{ type, title, status, detail, errors }`) instead of the plain `{ errors }` shape. `true`
+   * uses the defaults; pass an object to override `type`/`title`/`detail`.
+   *
+   * LIMITATION UNIQUE TO NEST: unlike the other 5 server adapters, this can't also set
+   * `Content-Type: application/problem+json` — Nest's default exception handling always
+   * serializes a thrown `HttpException`'s body as `application/json`, and changing that requires
+   * a custom `ExceptionFilter` registered globally (`app.useGlobalFilters(...)`) or on the route,
+   * which is outside what a `PipeTransform` alone can reach into. The response BODY still gets
+   * the full envelope either way — only the header is unaffected. */
+  problemDetails?: boolean | ProblemDetailsOptions;
+}
 
 /** Nest's own `ArgumentMetadata.type` reports `'body'`/`'query'`/`'param'` reliably for the
  * matching built-in decorators, and `'custom'` for a decorator built via `createParamDecorator()`
@@ -36,13 +51,14 @@ const METADATA_TYPE_TO_ERROR_KEY: Partial<Record<ArgumentMetadata['type'], Error
  * `new ValiValidPipe(HeadersSchema, 'headers')`.
  */
 export class ValiValidPipe implements PipeTransform<unknown, Promise<unknown>> {
-  constructor(private schema: AnySchema, private errorKey?: ErrorKey) {}
+  constructor(private schema: AnySchema, private errorKey?: ErrorKey, private options?: ValiValidPipeOptions) {}
 
   async transform(value: unknown, metadata: ArgumentMetadata): Promise<unknown> {
     const result = await this.schema.safeParseAsync(value);
     if (result.success) return result.data;
     const key = this.errorKey ?? METADATA_TYPE_TO_ERROR_KEY[metadata.type] ?? 'value';
-    throw new BadRequestException({ errors: { [key]: result.error.flatten() } });
+    const errors = { [key]: result.error.flatten() };
+    throw new BadRequestException(this.options?.problemDetails ? toProblemDetails(errors, this.options.problemDetails) : { errors });
   }
 }
 

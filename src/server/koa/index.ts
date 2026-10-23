@@ -1,9 +1,10 @@
-import { validateSources, type ValidationSources } from '../core';
+import { validateSources, toProblemDetails, PROBLEM_DETAILS_CONTENT_TYPE, type ValidationSources, type ProblemDetailsOptions } from '../core';
 
 /** Structural Koa `Context` shape — deliberately NOT imported from the `koa` package (this file
  * has zero runtime dependencies). Koa itself doesn't parse the body (that's `koa-bodyparser`'s
  * job, same assumption the Express adapter makes about `express.json()`), so `request.body` is
- * read the same way `koa-bodyparser` populates it. */
+ * read the same way `koa-bodyparser` populates it. `.set()` is optional (real Koa always has it)
+ * since it's only called when `problemDetails` is requested. */
 export interface KoaLikeContext {
   request: { body?: unknown };
   query?: unknown;
@@ -12,9 +13,17 @@ export interface KoaLikeContext {
   status: number;
   body: unknown;
   state: Record<string, unknown>;
+  set?(field: string, value: string): void;
 }
 
 export type KoaNext = () => Promise<void>;
+
+export interface ValidateOptions {
+  /** Wraps the 400 error body in an RFC 7807 Problem Details envelope (`{ type, title, status,
+   * detail, errors }`, `Content-Type: application/problem+json`) instead of the plain `{ errors }`
+   * shape. `true` uses the defaults; pass an object to override `type`/`title`/`detail`. */
+  problemDetails?: boolean | ProblemDetailsOptions;
+}
 
 /**
  * Koa middleware factory. `sources` — any of `body`/`query`/`params`/`headers` — are validated
@@ -22,7 +31,8 @@ export type KoaNext = () => Promise<void>;
  * error response. On success, the parsed/coerced data for every CONFIGURED source is attached to
  * `ctx.state.validated` (Koa's own convention for per-request app data — never overwrites
  * `ctx.request.body`/`ctx.query`/`ctx.params` themselves) and `next()` is called. On failure,
- * sets `ctx.status = 400` and `ctx.body = { errors }`, and `next()` is never called.
+ * sets `ctx.status = 400` and `ctx.body = { errors }` (or the RFC 7807 envelope — see
+ * `options.problemDetails`), and `next()` is never called.
  *
  * ```ts
  * router.post('/users', validate({ body: CreateUserDto }), (ctx) => {
@@ -30,7 +40,7 @@ export type KoaNext = () => Promise<void>;
  * });
  * ```
  */
-export function validate(sources: ValidationSources) {
+export function validate(sources: ValidationSources, options?: ValidateOptions) {
   return async function (ctx: KoaLikeContext, next: KoaNext): Promise<void> {
     const raw: Record<string, unknown> = {};
     if (sources.body) raw.body = ctx.request.body;
@@ -40,7 +50,12 @@ export function validate(sources: ValidationSources) {
     const outcome = await validateSources(sources, raw);
     if (!outcome.success) {
       ctx.status = 400;
-      ctx.body = { errors: outcome.errors };
+      if (options?.problemDetails) {
+        ctx.set?.('Content-Type', PROBLEM_DETAILS_CONTENT_TYPE);
+        ctx.body = toProblemDetails(outcome.errors, options.problemDetails);
+      } else {
+        ctx.body = { errors: outcome.errors };
+      }
       return;
     }
     ctx.state.validated = outcome.data;

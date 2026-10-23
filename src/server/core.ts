@@ -23,6 +23,34 @@ export type ValidationOutcome =
   | { success: true; data: Record<string, unknown> }
   | { success: false; errors: Record<string, Record<string, string[]>> };
 
+/** Opt-in extra fields for `toProblemDetails()`'s RFC 7807 envelope — all optional, with
+ * reasonable defaults so `{ problemDetails: true }` alone is enough to opt in. */
+export interface ProblemDetailsOptions {
+  type?: string;
+  title?: string;
+  detail?: string;
+}
+
+/** Content-Type a caller should send alongside `toProblemDetails()`'s body — exported so every
+ * adapter sets the exact same value instead of each hand-typing the string. */
+export const PROBLEM_DETAILS_CONTENT_TYPE = 'application/problem+json';
+
+/** Wraps a `ValidationSources` failure's `errors` in an RFC 7807 ("Problem Details for HTTP
+ * APIs") envelope: `{ type, title, status, detail, errors }`. `errors` rides along as an
+ * extension member — RFC 7807 explicitly allows additional members beyond the 5 standard ones —
+ * so a consumer already reading the plain `{ errors }` shape keeps working unchanged; this is
+ * purely additive wrapping, opted into per-call via each adapter's `problemDetails` option. */
+export function toProblemDetails(errors: Record<string, Record<string, string[]>>, options?: ProblemDetailsOptions | boolean) {
+  const opts = typeof options === 'object' ? options : undefined;
+  return {
+    type: opts?.type ?? 'about:blank',
+    title: opts?.title ?? 'Validation Failed',
+    status: 400,
+    detail: opts?.detail ?? 'One or more fields failed validation.',
+    errors,
+  };
+}
+
 /** Validates every source present in `sources` (and only those) against the matching value in
  * `raw`, in parallel. Each failing source's errors are shaped via `ValiValidError.flatten()` —
  * the same `Record<string, string[]>` shape `FormController.flatten()` already uses — keyed by

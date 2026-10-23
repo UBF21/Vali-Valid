@@ -1,4 +1,4 @@
-import { validateSources, type ValidationSources } from '../core';
+import { validateSources, toProblemDetails, PROBLEM_DETAILS_CONTENT_TYPE, type ValidationSources, type ProblemDetailsOptions } from '../core';
 
 /** Structural Fastify `FastifyRequest` shape — zero runtime dependency, same reasoning as the
  * Express adapter's `ExpressLikeRequest`. */
@@ -11,18 +11,29 @@ export interface FastifyLikeRequest {
 }
 
 /** Structural Fastify `FastifyReply` shape — `.status()` is Fastify's Express-compatibility
- * alias for `.code()`, kept here so this adapter's call style matches the Express adapter's. */
+ * alias for `.code()`, kept here so this adapter's call style matches the Express adapter's.
+ * `.header()` is optional (real Fastify always has it) since it's only called when
+ * `problemDetails` is requested. */
 export interface FastifyLikeReply {
   status(code: number): FastifyLikeReply;
   send(body: unknown): void;
+  header?(key: string, value: string): FastifyLikeReply;
+}
+
+export interface ValidateOptions {
+  /** Wraps the 400 error body in an RFC 7807 Problem Details envelope (`{ type, title, status,
+   * detail, errors }`, `Content-Type: application/problem+json`) instead of the plain `{ errors }`
+   * shape. `true` uses the defaults; pass an object to override `type`/`title`/`detail`. */
+  problemDetails?: boolean | ProblemDetailsOptions;
 }
 
 /**
  * Fastify `preHandler` hook factory — same source-independence and error-shape contract as
  * `vali-valid/server/express`'s `validate()`. On success, attaches `request.validated` and
  * resolves (letting Fastify continue to the route handler). On failure, sends
- * `reply.status(400).send({ errors })` and resolves WITHOUT calling the route handler (Fastify
- * stops the chain once a `preHandler` has sent a reply).
+ * `reply.status(400).send({ errors })` (or the RFC 7807 envelope — see `options.problemDetails`)
+ * and resolves WITHOUT calling the route handler (Fastify stops the chain once a `preHandler` has
+ * sent a reply).
  *
  * ```ts
  * fastify.post('/users', { preHandler: validate({ body: CreateUserDto }) }, (req, reply) => {
@@ -30,7 +41,7 @@ export interface FastifyLikeReply {
  * });
  * ```
  */
-export function validate(sources: ValidationSources) {
+export function validate(sources: ValidationSources, options?: ValidateOptions) {
   return async function (request: FastifyLikeRequest, reply: FastifyLikeReply): Promise<void> {
     // Reads only the properties for CONFIGURED sources — see the Express adapter's matching
     // comment for why this matters beyond "discard the unused value afterward."
@@ -41,7 +52,12 @@ export function validate(sources: ValidationSources) {
     if (sources.headers) raw.headers = request.headers;
     const outcome = await validateSources(sources, raw);
     if (!outcome.success) {
-      reply.status(400).send({ errors: outcome.errors });
+      if (options?.problemDetails) {
+        reply.header?.('Content-Type', PROBLEM_DETAILS_CONTENT_TYPE);
+        reply.status(400).send(toProblemDetails(outcome.errors, options.problemDetails));
+      } else {
+        reply.status(400).send({ errors: outcome.errors });
+      }
       return;
     }
     request.validated = outcome.data;

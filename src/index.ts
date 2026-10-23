@@ -34,7 +34,7 @@ export { preprocess, PreprocessSchema } from './modifiers/preprocess';
 export { toJSONSchema, toOpenAPI } from './jsonschema/index';
 export { coerce } from './coerce/index';
 export { registerValidator, registerValidatorAsync } from './registry/index';
-export { setLocale, getLocale, addLocale, extendLocale, detectLocale } from './i18n/index';
+export { setLocale, getLocale, addLocale, extendLocale, detectLocale, setDisplayNameResolver, getDisplayNameResolver } from './i18n/index';
 export type { Locale } from './i18n/index';
 
 import * as stringMod from './schemas/string';
@@ -107,6 +107,8 @@ export const vv = {
   addLocale: i18nMod.addLocale,
   extendLocale: i18nMod.extendLocale,
   detectLocale: i18nMod.detectLocale,
+  setDisplayNameResolver: i18nMod.setDisplayNameResolver,
+  getDisplayNameResolver: i18nMod.getDisplayNameResolver,
 };
 
 // eslint-disable-next-line @typescript-eslint/no-namespace

@@ -179,6 +179,38 @@ describe('vali-valid/server/node', () => {
     expect(ok.status).toBe(200);
   });
 
+  it('options.problemDetails: true wraps the 400 body in the RFC 7807 envelope with Content-Type: application/problem+json', async () => {
+    const port = await listen(
+      withValidation(
+        { body: object({ email: string().email() }) },
+        (req, res, validated) => {
+          res.writeHead(200);
+          res.end('should not reach here');
+        },
+        { problemDetails: true }
+      )
+    );
+    const res = await new Promise<{ status: number; contentType?: string; json: any }>((resolve, reject) => {
+      const req = http.request({ port, method: 'POST', path: '/', headers: { 'Content-Type': 'application/json' } }, (response) => {
+        let raw = '';
+        response.on('data', (c) => (raw += c));
+        response.on('end', () => resolve({ status: response.statusCode ?? 0, contentType: response.headers['content-type'], json: raw ? JSON.parse(raw) : undefined }));
+      });
+      req.on('error', reject);
+      req.write(JSON.stringify({ email: 'nope' }));
+      req.end();
+    });
+    expect(res.status).toBe(400);
+    expect(res.contentType).toMatch(/application\/problem\+json/);
+    expect(res.json).toEqual({
+      type: 'about:blank',
+      title: 'Validation Failed',
+      status: 400,
+      detail: 'One or more fields failed validation.',
+      errors: { body: { email: ['Does not have email format.'] } },
+    });
+  });
+
   it('an unconfigured headers source is never READ off req, even though it exists on every real IncomingMessage', async () => {
     class FakeReq extends EventEmitter {
       url = '/';

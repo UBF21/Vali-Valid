@@ -3,6 +3,33 @@
 All notable changes to vali-valid are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
+## [4.7.0] — 2026-10-23
+
+### Added
+- **Date validators**, ported from a sibling FluentValidation-style C# library's date rules —
+  `date().minAge(years)` / `.maxAge(years)` (age checks against a birthdate), `.dateBetween(from, to)`
+  (inclusive range, a convenience over chaining `.minDate()`/`.maxDate()`), `.isWeekday()` /
+  `.isWeekend()`, `.withinNext(ms)` / `.withinLast(ms)` (relative time windows — e.g. "expires
+  within 7 days"), `.isToday()`. All 5 locales (en/es/pt/fr/de) got matching messages.
+- **`setDisplayNameResolver(fn)` / `getDisplayNameResolver()`** — a global transform (same
+  mutable-singleton pattern and SSR caveat as `setLocale()`) applied to a sibling field's name
+  before it's interpolated into a message — e.g. `'startDate'` → `'Start Date'`. Only affects
+  `ObjectSchema.dateAfterField()`/`.dateBeforeField()`'s default message today (the only 2 checks
+  that currently interpolate another field's name); an explicit `msg` argument bypasses it
+  entirely, same as it already bypasses i18n.
+- **RFC 7807 Problem Details, across all 6 server adapters.** Every `validate()`/`withValidation()`
+  (`express`/`fastify`/`koa`/`hapi`/`node`) and `ValiValidPipe` (`nest`) gained an opt-in
+  `problemDetails?: boolean | { type?, title?, detail? }` option. When set, a 400 response body
+  becomes `{ type, title, status, detail, errors }` (RFC 7807's standard envelope, `errors` riding
+  along as an explicitly-allowed extension member) instead of the plain `{ errors }` shape, and —
+  on the 5 adapters that control the response directly — `Content-Type: application/problem+json`
+  is set too. NestJS is the one exception: `ValiValidPipe` can still wrap the thrown exception's
+  BODY in the envelope, but can't also set the response header from inside a `PipeTransform` alone
+  (Nest's default exception handling always serializes as `application/json`; changing that needs
+  a custom `ExceptionFilter`, outside what a pipe can reach into) — documented inline. Shared via a
+  new `toProblemDetails()`/`PROBLEM_DETAILS_CONTENT_TYPE` helper in `server/core.ts`. Found via the
+  `Vali-Validation` C# project survey (its ASP.NET Core middleware already does this).
+
 ## [4.6.0] — 2026-10-23
 
 ### Added

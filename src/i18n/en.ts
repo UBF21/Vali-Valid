@@ -66,6 +66,14 @@ export const en: Record<string, string | ((...args: any[]) => string)> = {
     // Date
     dateAfter: ({ ref }: { ref: string | Date }) => `The date must be after ${ref}.`,
     dateBefore: ({ ref }: { ref: string | Date }) => `The date must be before ${ref}.`,
+    minAge: ({ years }: { years: number }) => `You must be at least ${years} years old.`,
+    maxAge: ({ years }: { years: number }) => `You must be at most ${years} years old.`,
+    dateBetween: ({ from, to }: { from: string | Date; to: string | Date }) => `The date must be between ${from} and ${to}.`,
+    isWeekday: 'The date must fall on a weekday (Monday-Friday).',
+    isWeekend: 'The date must fall on a weekend (Saturday or Sunday).',
+    withinNext: ({ ms }: { ms: number }) => `The date must be within the next ${ms} ms.`,
+    withinLast: ({ ms }: { ms: number }) => `The date must be within the last ${ms} ms.`,
+    isToday: 'The date must be today.',
     // Enum / set
     oneOf: ({ options }: { options: any[] }) => `The value must be one of: ${options.join(', ')}.`,
     // Cross-field

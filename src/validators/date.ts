@@ -62,6 +62,70 @@ export const validateDateBefore = (value: Date, ref: Date): boolean => {
     return !isNaN(d.getTime()) && !isNaN(r.getTime()) && d < r;
 };
 
+// --- New in v4.7.0, ported from a sibling FluentValidation-style C# library's date rules
+// (RuleBuilder.DateRules.cs) — these are additive, not v3-mirrored like the predicates above. ---
+
+/** `value` represents a birthdate at least `years` years ago (as of now) — i.e. "age >= years". */
+export const validateMinAge = (value: Date, years: number): boolean => {
+    if (isNaN(value.getTime())) return false;
+    const cutoff = new Date();
+    cutoff.setFullYear(cutoff.getFullYear() - years);
+    return value <= cutoff;
+};
+
+/** `value` represents a birthdate at most `years` years ago (as of now) — i.e. "age <= years". */
+export const validateMaxAge = (value: Date, years: number): boolean => {
+    if (isNaN(value.getTime())) return false;
+    const cutoff = new Date();
+    cutoff.setFullYear(cutoff.getFullYear() - years);
+    return value >= cutoff;
+};
+
+/** `from <= value <= to`. `false` if any of the three is an invalid `Date`. */
+export const validateDateBetween = (value: Date, from: Date, to: Date): boolean => {
+    if (isNaN(value.getTime()) || isNaN(from.getTime()) || isNaN(to.getTime())) return false;
+    return value >= from && value <= to;
+};
+
+/** `value` falls on Monday-Friday (local time). */
+export const validateIsWeekday = (value: Date): boolean => {
+    if (isNaN(value.getTime())) return false;
+    const day = value.getDay();
+    return day !== 0 && day !== 6;
+};
+
+/** `value` falls on Saturday or Sunday (local time). */
+export const validateIsWeekend = (value: Date): boolean => {
+    if (isNaN(value.getTime())) return false;
+    const day = value.getDay();
+    return day === 0 || day === 6;
+};
+
+/** `value` is strictly in the future but no more than `ms` milliseconds from now — e.g. "expires
+ * within the next 7 days". */
+export const validateWithinNext = (value: Date, ms: number): boolean => {
+    if (isNaN(value.getTime())) return false;
+    const now = Date.now();
+    const t = value.getTime();
+    return t > now && t <= now + ms;
+};
+
+/** `value` is strictly in the past but no more than `ms` milliseconds ago — e.g. "created within
+ * the last 24 hours". */
+export const validateWithinLast = (value: Date, ms: number): boolean => {
+    if (isNaN(value.getTime())) return false;
+    const now = Date.now();
+    const t = value.getTime();
+    return t < now && t >= now - ms;
+};
+
+/** `value` falls on today's calendar date (local time) — not a 24h rolling window. */
+export const validateIsToday = (value: Date): boolean => {
+    if (isNaN(value.getTime())) return false;
+    const now = new Date();
+    return value.getFullYear() === now.getFullYear() && value.getMonth() === now.getMonth() && value.getDate() === now.getDate();
+};
+
 const REGEX_TIME_24H = /^([01]\d|2[0-3]):([0-5]\d)$/;
 const REGEX_TIME_12H = /^(0[1-9]|1[0-2]):([0-5]\d) (AM|PM)$/;
 

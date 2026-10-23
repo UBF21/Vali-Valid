@@ -65,6 +65,34 @@ describe('vali-valid/server/nest — ValiValidPipe', () => {
       expect((e as BadRequestException).getResponse()).toMatchObject({ errors: { value: expect.anything() } });
     }
   });
+
+  it('3rd constructor arg { problemDetails: true } wraps the thrown exception body in the RFC 7807 envelope', async () => {
+    const pipe = new ValiValidPipe(object({ email: string().email() }), undefined, { problemDetails: true });
+    try {
+      await pipe.transform({ email: 'nope' }, metadata('body'));
+      expect.unreachable();
+    } catch (e) {
+      expect((e as BadRequestException).getResponse()).toEqual({
+        type: 'about:blank',
+        title: 'Validation Failed',
+        status: 400,
+        detail: 'One or more fields failed validation.',
+        errors: { body: { email: ['Does not have email format.'] } },
+      });
+    }
+  });
+
+  it('{ problemDetails: { title, detail } } overrides those fields, keeps the default type', async () => {
+    const pipe = new ValiValidPipe(object({ email: string().email() }), undefined, {
+      problemDetails: { title: 'Custom Title', detail: 'Custom detail.' },
+    });
+    try {
+      await pipe.transform({ email: 'nope' }, metadata('body'));
+      expect.unreachable();
+    } catch (e) {
+      expect((e as BadRequestException).getResponse()).toMatchObject({ type: 'about:blank', title: 'Custom Title', detail: 'Custom detail.' });
+    }
+  });
 });
 
 describe('vali-valid/server/nest — ValidatedHeaders', () => {

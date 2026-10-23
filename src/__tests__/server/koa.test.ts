@@ -91,4 +91,24 @@ describe('vali-valid/server/koa', () => {
     expect(res.status).toBe(200);
     expect(res.body['x-api-key']).toBe('secret123');
   });
+
+  it('options.problemDetails: true wraps the 400 body in the RFC 7807 envelope with Content-Type: application/problem+json', async () => {
+    const app = new Koa();
+    const router = new Router();
+    app.use(bodyParser());
+    router.post('/users', validate({ body: object({ email: string().email() }) }, { problemDetails: true }), (ctx) => {
+      ctx.body = (ctx.state as any).validated.body;
+    });
+    app.use(router.routes());
+    const res = await request(app.callback()).post('/users').send({ email: 'nope' });
+    expect(res.status).toBe(400);
+    expect(res.headers['content-type']).toMatch(/application\/problem\+json/);
+    expect(res.body).toEqual({
+      type: 'about:blank',
+      title: 'Validation Failed',
+      status: 400,
+      detail: 'One or more fields failed validation.',
+      errors: { body: { email: ['Does not have email format.'] } },
+    });
+  });
 });

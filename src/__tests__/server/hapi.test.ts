@@ -97,4 +97,25 @@ describe('vali-valid/server/hapi', () => {
     expect(res.statusCode).toBe(200);
     expect((res.result as any)['x-api-key']).toBe('secret123');
   });
+
+  it('options.problemDetails: true wraps the 400 body in the RFC 7807 envelope with Content-Type: application/problem+json', async () => {
+    const s = Hapi.server();
+    server = s;
+    s.route({
+      method: 'POST',
+      path: '/users',
+      options: { pre: [{ method: validate({ body: object({ email: string().email() }) }, { problemDetails: true }), assign: 'validated' }] },
+      handler: (request) => (request.pre as any).validated.body,
+    });
+    const res = await s.inject({ method: 'POST', url: '/users', payload: { email: 'nope' } });
+    expect(res.statusCode).toBe(400);
+    expect(res.headers['content-type']).toMatch(/application\/problem\+json/);
+    expect(res.result).toEqual({
+      type: 'about:blank',
+      title: 'Validation Failed',
+      status: 400,
+      detail: 'One or more fields failed validation.',
+      errors: { body: { email: ['Does not have email format.'] } },
+    });
+  });
 });

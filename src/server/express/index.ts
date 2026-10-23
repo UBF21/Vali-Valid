@@ -1,4 +1,4 @@
-import { validateSources, type ValidationSources } from '../core';
+import { validateSources, toProblemDetails, PROBLEM_DETAILS_CONTENT_TYPE, type ValidationSources, type ProblemDetailsOptions } from '../core';
 
 /** Structural Express `Request` shape — deliberately NOT imported from the `express` package
  * (this file has zero runtime dependencies). Matches the real Express `Request` object's shape
@@ -11,20 +11,30 @@ export interface ExpressLikeRequest {
   validated?: Record<string, unknown>;
 }
 
-/** Structural Express `Response` shape — same zero-dependency reasoning as `ExpressLikeRequest`. */
+/** Structural Express `Response` shape — same zero-dependency reasoning as `ExpressLikeRequest`.
+ * `.set()` is optional (real Express always has it) since it's only called when `problemDetails`
+ * is requested — a minimal test double that never opts into that option need not implement it. */
 export interface ExpressLikeResponse {
   status(code: number): { json(body: unknown): void };
+  set?(field: string, value: string): unknown;
 }
 
 export type NextFunction = (err?: unknown) => void;
+
+export interface ValidateOptions {
+  /** Wraps the 400 error body in an RFC 7807 Problem Details envelope (`{ type, title, status,
+   * detail, errors }`, `Content-Type: application/problem+json`) instead of the plain `{ errors }`
+   * shape. `true` uses the defaults; pass an object to override `type`/`title`/`detail`. */
+  problemDetails?: boolean | ProblemDetailsOptions;
+}
 
 /**
  * Express middleware factory. `sources` — any of `body`/`query`/`params`/`headers` — are
  * validated independently; an unconfigured source is never read from `req` and never appears in
  * the 400 error response. On success, the parsed/coerced data for every CONFIGURED source is
  * attached to `req.validated` (never overwrites `req.body`/`req.query`/`req.params` themselves)
- * and `next()` is called. On failure, responds `res.status(400).json({ errors })` and `next()` is
- * never called.
+ * and `next()` is called. On failure, responds `res.status(400).json({ errors })` (or the RFC
+ * 7807 envelope — see `options.problemDetails`) and `next()` is never called.
  *
  * ```ts
  * app.post('/users', validate({ body: CreateUserDto }), (req, res) => {
@@ -32,7 +42,7 @@ export type NextFunction = (err?: unknown) => void;
  * });
  * ```
  */
-export function validate(sources: ValidationSources) {
+export function validate(sources: ValidationSources, options?: ValidateOptions) {
   return async function (req: ExpressLikeRequest, res: ExpressLikeResponse, next: NextFunction): Promise<void> {
     // Reads only the properties for CONFIGURED sources — an unconfigured source is never
     // accessed on `req` at all, not just discarded after reading (see round-9-style stress
@@ -44,7 +54,12 @@ export function validate(sources: ValidationSources) {
     if (sources.headers) raw.headers = req.headers;
     const outcome = await validateSources(sources, raw);
     if (!outcome.success) {
-      res.status(400).json({ errors: outcome.errors });
+      if (options?.problemDetails) {
+        res.set?.('Content-Type', PROBLEM_DETAILS_CONTENT_TYPE);
+        res.status(400).json(toProblemDetails(outcome.errors, options.problemDetails));
+      } else {
+        res.status(400).json({ errors: outcome.errors });
+      }
       return;
     }
     req.validated = outcome.data;

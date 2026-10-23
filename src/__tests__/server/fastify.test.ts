@@ -102,4 +102,21 @@ describe('vali-valid/server/fastify', () => {
     expect(badParams.statusCode).toBe(400);
     expect(badParams.json().errors.params).toBeDefined();
   });
+
+  it('options.problemDetails: true wraps the 400 body in the RFC 7807 envelope with Content-Type: application/problem+json', async () => {
+    const app = Fastify();
+    app.post('/users', { preHandler: validate({ body: object({ email: string().email() }) }, { problemDetails: true }) }, (req, reply) =>
+      reply.send((req as any).validated.body)
+    );
+    const res = await app.inject({ method: 'POST', url: '/users', payload: { email: 'nope' } });
+    expect(res.statusCode).toBe(400);
+    expect(res.headers['content-type']).toMatch(/application\/problem\+json/);
+    expect(res.json()).toEqual({
+      type: 'about:blank',
+      title: 'Validation Failed',
+      status: 400,
+      detail: 'One or more fields failed validation.',
+      errors: { body: { email: ['Does not have email format.'] } },
+    });
+  });
 });

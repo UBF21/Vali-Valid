@@ -1,4 +1,4 @@
-import { validateSources, type ValidationSources } from '../core';
+import { validateSources, toProblemDetails, PROBLEM_DETAILS_CONTENT_TYPE, type ValidationSources, type ProblemDetailsOptions } from '../core';
 
 /** Structural Hapi `Request` shape — deliberately NOT imported from the `@hapi/hapi` package
  * (this file has zero runtime dependencies). Hapi parses JSON payloads itself (no extra
@@ -11,14 +11,24 @@ export interface HapiLikeRequest {
   headers?: unknown;
 }
 
+/** `.type()` is optional (real Hapi always has it) since it's only called when `problemDetails`
+ * is requested. */
 export interface HapiLikeResponseObject {
   code(statusCode: number): HapiLikeResponseObject;
   takeover(): HapiLikeResponseObject;
+  type?(mimeType: string): HapiLikeResponseObject;
 }
 
 /** Structural Hapi `ResponseToolkit` shape — just the one method this adapter needs. */
 export interface HapiLikeToolkit {
   response(payload: unknown): HapiLikeResponseObject;
+}
+
+export interface ValidateOptions {
+  /** Wraps the 400 error body in an RFC 7807 Problem Details envelope (`{ type, title, status,
+   * detail, errors }`, `Content-Type: application/problem+json`) instead of the plain `{ errors }`
+   * shape. `true` uses the defaults; pass an object to override `type`/`title`/`detail`. */
+  problemDetails?: boolean | ProblemDetailsOptions;
 }
 
 /**
@@ -27,8 +37,9 @@ export interface HapiLikeToolkit {
  * `headers` — are validated independently; an unconfigured source is never read off `request`
  * and never appears in the 400 error response. On success, resolves to the parsed/coerced data
  * for every CONFIGURED source, which Hapi assigns to `request.pre.<assign>` per the route's own
- * `pre` entry. On failure, resolves to `h.response({ errors }).code(400).takeover()` — Hapi's own
- * mechanism for a lifecycle method to short-circuit straight to the response phase.
+ * `pre` entry. On failure, resolves to `h.response({ errors }).code(400).takeover()` (or the RFC
+ * 7807 envelope — see `options.problemDetails`) — Hapi's own mechanism for a lifecycle method to
+ * short-circuit straight to the response phase.
  *
  * ```ts
  * server.route({
@@ -39,7 +50,7 @@ export interface HapiLikeToolkit {
  * });
  * ```
  */
-export function validate(sources: ValidationSources) {
+export function validate(sources: ValidationSources, options?: ValidateOptions) {
   return async function (request: HapiLikeRequest, h: HapiLikeToolkit): Promise<unknown> {
     const raw: Record<string, unknown> = {};
     if (sources.body) raw.body = request.payload;
@@ -48,6 +59,11 @@ export function validate(sources: ValidationSources) {
     if (sources.headers) raw.headers = request.headers;
     const outcome = await validateSources(sources, raw);
     if (!outcome.success) {
+      if (options?.problemDetails) {
+        const res = h.response(toProblemDetails(outcome.errors, options.problemDetails)).code(400);
+        res.type?.(PROBLEM_DETAILS_CONTENT_TYPE);
+        return res.takeover();
+      }
       return h.response({ errors: outcome.errors }).code(400).takeover();
     }
     return outcome.data;

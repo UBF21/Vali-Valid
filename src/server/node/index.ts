@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { validateSources, type ValidationSources } from '../core';
+import { validateSources, toProblemDetails, PROBLEM_DETAILS_CONTENT_TYPE, type ValidationSources, type ProblemDetailsOptions } from '../core';
 import { queryParamsFromSearchParams } from '../../queryparams/index';
 
 /** Default cap on a request body's size — same ballpark as Express's own `json()` body-parser
@@ -14,6 +14,12 @@ export interface NodeValidationOptions {
    * aborts the request with a 413 response instead of continuing to buffer. Defaults to
    * `DEFAULT_MAX_BODY_BYTES` (1,000,000 bytes). */
   maxBodyBytes?: number;
+  /** Wraps the 400 validation-error body in an RFC 7807 Problem Details envelope (`{ type, title,
+   * status, detail, errors }`, `Content-Type: application/problem+json`) instead of the plain
+   * `{ errors }` shape. `true` uses the defaults; pass an object to override
+   * `type`/`title`/`detail`. Does not affect the 413 oversized-body response, which is a
+   * transport-level error, not a validation failure. */
+  problemDetails?: boolean | ProblemDetailsOptions;
 }
 
 class PayloadTooLargeError extends Error {}
@@ -65,8 +71,8 @@ function readJsonBody(req: IncomingMessage, maxBodyBytes: number): Promise<unkno
   });
 }
 
-function sendJson(res: ServerResponse, status: number, body: unknown): void {
-  res.writeHead(status, { 'Content-Type': 'application/json' });
+function sendJson(res: ServerResponse, status: number, body: unknown, contentType = 'application/json'): void {
+  res.writeHead(status, { 'Content-Type': contentType });
   res.end(JSON.stringify(body));
 }
 
@@ -113,7 +119,11 @@ export function withValidation(
     const headers = sources.headers ? req.headers : undefined;
     const outcome = await validateSources(sources, { body, query, params: sources.params ? params : undefined, headers });
     if (!outcome.success) {
-      sendJson(res, 400, { errors: outcome.errors });
+      if (options?.problemDetails) {
+        sendJson(res, 400, toProblemDetails(outcome.errors, options.problemDetails), PROBLEM_DETAILS_CONTENT_TYPE);
+      } else {
+        sendJson(res, 400, { errors: outcome.errors });
+      }
       return;
     }
     await handler(req, res, outcome.data);

@@ -31,6 +31,16 @@ function buildApp() {
       res.json((req as any).validated.params);
     }
   );
+  app.post(
+    '/users-problem-details',
+    validate({ body: object({ email: string().email() }) }, { problemDetails: true }),
+    (req, res) => res.json((req as any).validated.body)
+  );
+  app.post(
+    '/users-problem-details-custom',
+    validate({ body: object({ email: string().email() }) }, { problemDetails: { title: 'Custom Title', detail: 'Custom detail.' } }),
+    (req, res) => res.json((req as any).validated.body)
+  );
   return app;
 }
 
@@ -83,5 +93,24 @@ describe('vali-valid/server/express', () => {
     });
     expect(nextCalled).toBe(true);
     expect(touched).toEqual(['body']);
+  });
+
+  it('options.problemDetails: true wraps the 400 body in the RFC 7807 envelope with Content-Type: application/problem+json', async () => {
+    const res = await request(buildApp()).post('/users-problem-details').send({ email: 'nope' });
+    expect(res.status).toBe(400);
+    expect(res.headers['content-type']).toMatch(/application\/problem\+json/);
+    expect(res.body).toEqual({
+      type: 'about:blank',
+      title: 'Validation Failed',
+      status: 400,
+      detail: 'One or more fields failed validation.',
+      errors: { body: { email: ['Does not have email format.'] } },
+    });
+  });
+
+  it('options.problemDetails object overrides title/detail, keeps the default type', async () => {
+    const res = await request(buildApp()).post('/users-problem-details-custom').send({ email: 'nope' });
+    expect(res.status).toBe(400);
+    expect(res.body).toMatchObject({ type: 'about:blank', title: 'Custom Title', detail: 'Custom detail.' });
   });
 });

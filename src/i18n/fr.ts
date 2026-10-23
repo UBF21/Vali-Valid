@@ -69,6 +69,14 @@ export const fr: Record<string, string | ((...args: any[]) => string)> = {
     // Date v2.1
     dateAfter: ({ ref }: { ref: string | Date }) => `La date doit être postérieure à ${ref}.`,
     dateBefore: ({ ref }: { ref: string | Date }) => `La date doit être antérieure à ${ref}.`,
+    minAge: ({ years }: { years: number }) => `Vous devez avoir au moins ${years} ans.`,
+    maxAge: ({ years }: { years: number }) => `Vous devez avoir au maximum ${years} ans.`,
+    dateBetween: ({ from, to }: { from: string | Date; to: string | Date }) => `La date doit être comprise entre ${from} et ${to}.`,
+    isWeekday: 'La date doit correspondre à un jour de semaine (lundi à vendredi).',
+    isWeekend: 'La date doit correspondre à un week-end (samedi ou dimanche).',
+    withinNext: ({ ms }: { ms: number }) => `La date doit être dans les ${ms} ms à venir.`,
+    withinLast: ({ ms }: { ms: number }) => `La date doit être dans les ${ms} ms précédentes.`,
+    isToday: "La date doit être aujourd'hui.",
     // Enum / set
     oneOf: ({ options }: { options: any[] }) => `La valeur doit être l'une des suivantes : ${options.join(', ')}.`,
     // Cross-field v2.1
