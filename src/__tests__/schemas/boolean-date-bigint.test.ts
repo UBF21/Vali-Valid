@@ -1,8 +1,9 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { boolean } from '../../schemas/boolean';
 import { date } from '../../schemas/date';
 import * as v from '../../validators/date';
 import { bigint } from '../../schemas/bigint';
+import { setDefaultTimezone, getDefaultTimezone } from '../../core/timezone';
 
 describe('BooleanSchema', () => {
   it('accepts only real booleans (no coercion here — see coerce.boolean in Phase 3)', () => {
@@ -94,6 +95,61 @@ describe('DateSchema', () => {
   it('isToday() check (v4.7.0)', () => {
     expect(date().isToday().safeParse(new Date()).success).toBe(true);
     expect(date().isToday().safeParse(new Date(Date.now() - 2 * 86400000)).success).toBe(false);
+  });
+
+  it('isWeekday()/isWeekend() respect an explicit timezone instead of the runtime local timezone (v4.7.1)', () => {
+    // Chosen so UTC and America/Los_Angeles (UTC-8 in January, no DST) land on different
+    // calendar days — self-verified against Intl directly rather than hardcoded weekday names.
+    const instant = new Date('2026-01-03T05:00:00Z');
+    const utcDay = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'short' }).format(instant);
+    const laDay = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', weekday: 'short' }).format(instant);
+    expect(utcDay).not.toBe(laDay); // confirms this instant actually crosses a calendar-day boundary
+    expect(v.validateIsWeekday(instant, 'UTC')).toBe(!['Sat', 'Sun'].includes(utcDay));
+    expect(v.validateIsWeekend(instant, 'America/Los_Angeles')).toBe(['Sat', 'Sun'].includes(laDay));
+  });
+
+  it('minAge() respects an explicit timezone when deciding whether the birthday has occurred yet this year (v4.7.1)', () => {
+    vi.useFakeTimers();
+    try {
+      // "now" = Jan 1 2026 00:00 UTC exactly / Dec 31 2025 21:00 in Los Angeles (UTC-8) — the
+      // birthday (Jan 1) has arrived in UTC but not yet in LA.
+      vi.setSystemTime(new Date('2026-01-01T05:00:00Z'));
+      const birthdate = new Date('2008-01-01T12:00:00Z'); // noon UTC both years, so this date never shifts day in LA either
+      expect(v.validateMinAge(birthdate, 18, 'UTC')).toBe(true); // turns 18 exactly today, in UTC
+      expect(v.validateMinAge(birthdate, 18, 'America/Los_Angeles')).toBe(false); // still 17 — LA's Jan 1 hasn't arrived
+      expect(v.validateMaxAge(birthdate, 17, 'America/Los_Angeles')).toBe(true); // confirms it's exactly 17, not younger
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('DateSchema.isWeekday()/.minAge() accept an options.timezone override at the schema level (v4.7.1)', () => {
+    const instant = new Date('2026-01-03T05:00:00Z'); // Saturday in UTC, Friday in LA (see test above)
+    expect(date().isWeekday(undefined, { timezone: 'UTC' }).safeParse(instant).success).toBe(false);
+    expect(date().isWeekday(undefined, { timezone: 'America/Los_Angeles' }).safeParse(instant).success).toBe(true);
+  });
+
+  it('setDefaultTimezone()/getDefaultTimezone() provide the fallback when no per-call timezone is given (v4.7.1)', () => {
+    expect(getDefaultTimezone()).toBeUndefined(); // default: runtime's own local timezone
+    setDefaultTimezone('America/Los_Angeles');
+    try {
+      expect(getDefaultTimezone()).toBe('America/Los_Angeles');
+      const instant = new Date('2026-01-03T05:00:00Z'); // Saturday in UTC, Friday in LA
+      expect(date().isWeekday().safeParse(instant).success).toBe(true); // picks up the global default
+      expect(date().isWeekday(undefined, { timezone: 'UTC' }).safeParse(instant).success).toBe(false); // explicit override still wins
+    } finally {
+      setDefaultTimezone(undefined);
+    }
+  });
+
+  it('dateBetween()/withinNext()/withinLast() are unaffected by timezone — they compare absolute instants (v4.7.1)', () => {
+    setDefaultTimezone('Pacific/Kiritimati'); // UTC+14, about as extreme an offset as exists
+    try {
+      expect(date().dateBetween(new Date('2026-01-01'), new Date('2026-12-31')).safeParse(new Date('2026-06-01')).success).toBe(true);
+      expect(date().withinNext(7 * 86400000).safeParse(new Date(Date.now() + 3 * 86400000)).success).toBe(true);
+    } finally {
+      setDefaultTimezone(undefined);
+    }
   });
 
   it('every new v4.7.0 date check rejects an invalid Date the same way as the pre-existing checks', () => {

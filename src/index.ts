@@ -1,6 +1,7 @@
 export { Schema } from './core/schema';
 export type { ParseResult, SafeParseResult, ParseOptions, Issue, Severity } from './core/types';
 export { ValiValidError } from './core/error';
+export { setDefaultTimezone, getDefaultTimezone } from './core/timezone';
 
 export { string, StringSchema } from './schemas/string';
 export { number, NumberSchema } from './schemas/number';
@@ -68,6 +69,7 @@ import * as preprocessMod from './modifiers/preprocess';
 import * as jsonschemaMod from './jsonschema/index';
 import { coerce as coerceObj } from './coerce/index';
 import * as i18nMod from './i18n/index';
+import * as timezoneMod from './core/timezone';
 import type { Schema } from './core/schema';
 
 export const vv = {
@@ -109,6 +111,8 @@ export const vv = {
   detectLocale: i18nMod.detectLocale,
   setDisplayNameResolver: i18nMod.setDisplayNameResolver,
   getDisplayNameResolver: i18nMod.getDisplayNameResolver,
+  setDefaultTimezone: timezoneMod.setDefaultTimezone,
+  getDefaultTimezone: timezoneMod.getDefaultTimezone,
 };
 
 // eslint-disable-next-line @typescript-eslint/no-namespace

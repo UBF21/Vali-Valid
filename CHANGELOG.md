@@ -3,6 +3,21 @@
 All notable changes to vali-valid are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
+## [4.7.1] — 2026-10-23
+
+### Added
+- **Timezone support for the 5 calendar-aware date checks** (`minAge()`/`maxAge()`/`isWeekday()`/
+  `isWeekend()`/`isToday()`) — each now takes an `options?.timezone` (IANA name, e.g.
+  `'America/Lima'`) resolved via `Intl.DateTimeFormat` (no timezone-data dependency — relies on
+  the JS engine's built-in ICU data). Resolution order: explicit `options.timezone` → the new
+  global `setDefaultTimezone()`/`getDefaultTimezone()` (same mutable-singleton pattern and SSR
+  caveat as `setLocale()`) → `undefined`, meaning the JS runtime's own local timezone — the exact
+  pre-v4.7.1 behavior, unchanged for every existing call site. `dateBetween()`/`withinNext()`/
+  `withinLast()` compare absolute instants, not calendar days, so they were untouched — no
+  timezone parameter applies to them. Closes a real gap flagged right after shipping v4.7.0's date
+  checks: a backend running in UTC validating "is this today?"/"is this a weekday?" for a user in
+  a different timezone could silently disagree with that user's own calendar day.
+
 ## [4.7.0] — 2026-10-23
 
 ### Added

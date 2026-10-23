@@ -1,9 +1,17 @@
 import { Schema } from '../core/schema';
 import { valid, INVALID, describeReceivedType } from '../core/types';
 import { runChecks, runChecksAsync } from '../core/run-checks';
+import { getDefaultTimezone } from '../core/timezone';
 import type { ParseContext } from '../core/context';
 import type { ParseResult } from '../core/types';
 import * as v from '../validators/date';
+
+/** Options shared by every calendar-aware date check (`minAge`/`maxAge`/`isWeekday`/`isWeekend`/
+ * `isToday`) — `timezone` omitted falls back to `setDefaultTimezone()`'s global value, which
+ * itself defaults to `undefined` (the JS runtime's own local timezone). */
+export interface DateTimezoneOptions {
+  timezone?: string;
+}
 
 /** Schema for validating `Date` instances. Both an invalid `Date` object (e.g. `new Date('bad')`)
  * and any non-`Date` input are rejected at the type-check stage, before any chained checks run. */
@@ -34,22 +42,46 @@ export class DateSchema extends Schema<Date> {
   dateAfter(ref: Date, msg?: string) { return this._check('dateAfter', (val) => v.validateDateAfter(val, ref), msg, { ref }); }
   /** Fails unless `value < ref` (strictly before — exclusive bound; `value === ref` fails). */
   dateBefore(ref: Date, msg?: string) { return this._check('dateBefore', (val) => v.validateDateBefore(val, ref), msg, { ref }); }
-  /** Fails unless `value` (a birthdate) is at least `years` years ago — "age >= years". */
-  minAge(years: number, msg?: string) { return this._check('minAge', (val) => v.validateMinAge(val, years), msg, { years }); }
-  /** Fails unless `value` (a birthdate) is at most `years` years ago — "age <= years". */
-  maxAge(years: number, msg?: string) { return this._check('maxAge', (val) => v.validateMaxAge(val, years), msg, { years }); }
-  /** Fails unless `from <= value <= to` (inclusive both ends) — a convenience combo over chaining `.minDate()`/`.maxDate()`. */
+  /** Fails unless `value` (a birthdate) is at least `years` years ago — "age >= years", as
+   * observed in `options.timezone` (falls back to `setDefaultTimezone()`'s global, then to the
+   * runtime's own local timezone). */
+  minAge(years: number, msg?: string, options?: DateTimezoneOptions) {
+    const tz = options?.timezone ?? getDefaultTimezone();
+    return this._check('minAge', (val) => v.validateMinAge(val, years, tz), msg, { years });
+  }
+  /** Fails unless `value` (a birthdate) is at most `years` years ago — "age <= years" (same
+   * timezone resolution as `.minAge()`). */
+  maxAge(years: number, msg?: string, options?: DateTimezoneOptions) {
+    const tz = options?.timezone ?? getDefaultTimezone();
+    return this._check('maxAge', (val) => v.validateMaxAge(val, years, tz), msg, { years });
+  }
+  /** Fails unless `from <= value <= to` (inclusive both ends) — a convenience combo over chaining
+   * `.minDate()`/`.maxDate()`. Compares absolute instants, so no timezone option applies. */
   dateBetween(from: Date, to: Date, msg?: string) { return this._check('dateBetween', (val) => v.validateDateBetween(val, from, to), msg, { from, to }); }
-  /** Fails unless `value` falls on Monday-Friday (local time). */
-  isWeekday(msg?: string) { return this._check('isWeekday', v.validateIsWeekday, msg); }
-  /** Fails unless `value` falls on Saturday or Sunday (local time). */
-  isWeekend(msg?: string) { return this._check('isWeekend', v.validateIsWeekend, msg); }
-  /** Fails unless `value` is strictly in the future but no more than `ms` milliseconds from now. */
+  /** Fails unless `value` falls on Monday-Friday, as observed in `options.timezone` (same
+   * resolution as `.minAge()`). */
+  isWeekday(msg?: string, options?: DateTimezoneOptions) {
+    const tz = options?.timezone ?? getDefaultTimezone();
+    return this._check('isWeekday', (val) => v.validateIsWeekday(val, tz), msg);
+  }
+  /** Fails unless `value` falls on Saturday or Sunday, as observed in `options.timezone` (same
+   * resolution as `.minAge()`). */
+  isWeekend(msg?: string, options?: DateTimezoneOptions) {
+    const tz = options?.timezone ?? getDefaultTimezone();
+    return this._check('isWeekend', (val) => v.validateIsWeekend(val, tz), msg);
+  }
+  /** Fails unless `value` is strictly in the future but no more than `ms` milliseconds from now.
+   * Compares absolute instants, so no timezone option applies. */
   withinNext(ms: number, msg?: string) { return this._check('withinNext', (val) => v.validateWithinNext(val, ms), msg, { ms }); }
-  /** Fails unless `value` is strictly in the past but no more than `ms` milliseconds ago. */
+  /** Fails unless `value` is strictly in the past but no more than `ms` milliseconds ago.
+   * Compares absolute instants, so no timezone option applies. */
   withinLast(ms: number, msg?: string) { return this._check('withinLast', (val) => v.validateWithinLast(val, ms), msg, { ms }); }
-  /** Fails unless `value` falls on today's calendar date (local time). */
-  isToday(msg?: string) { return this._check('isToday', v.validateIsToday, msg); }
+  /** Fails unless `value` falls on today's calendar date, as observed in `options.timezone`
+   * (same resolution as `.minAge()`). */
+  isToday(msg?: string, options?: DateTimezoneOptions) {
+    const tz = options?.timezone ?? getDefaultTimezone();
+    return this._check('isToday', (val) => v.validateIsToday(val, tz), msg);
+  }
 }
 
 export function date(): DateSchema {
