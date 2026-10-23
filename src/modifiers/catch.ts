@@ -1,4 +1,4 @@
-import { valid } from '../core/types';
+import { valid, hasBlockingIssues } from '../core/types';
 import { createRootContext } from '../core/context';
 import type { ParseContext } from '../core/context';
 import type { ParseResult } from '../core/types';
@@ -21,7 +21,7 @@ export function createCatchSchema(SchemaClass: typeof SchemaBase) {
     _parse(input: unknown, ctx: ParseContext): ParseResult<any> | Promise<ParseResult<any>> {
       // catch() isolates failures into its own sub-context so inner issues never
       // leak into the parent's issue list — only the fallback (or success) does.
-      const subCtx = createRootContext(input);
+      const subCtx = createRootContext(input, { ruleSets: ctx.ruleSets });
       // BUG FIX (round-3 stress test): a `fallback` factory function may itself be `async` (it
       // is a reasonable thing to try — e.g. resolving the fallback from a cache/default-config
       // lookup). Previously this wrapped whatever the factory returned in `valid(...)`
@@ -40,7 +40,7 @@ export function createCatchSchema(SchemaClass: typeof SchemaBase) {
         return fb instanceof Promise ? fb.then(finish) : finish(fb);
       };
       const decide = (r: ParseResult<any>) => {
-        if (r.status === 'invalid' || subCtx.issues.length > 0) return applyFallback();
+        if (r.status === 'invalid' || hasBlockingIssues(subCtx.issues)) return applyFallback();
         return finish(r);
       };
       // Root-cause fix (round-2 stress test, Part C): a rejected inner Promise (e.g. an async

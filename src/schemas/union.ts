@@ -1,5 +1,5 @@
 import type { Schema as SchemaBase, AnySchema } from '../core/schema';
-import { valid, INVALID } from '../core/types';
+import { valid, INVALID, hasBlockingIssues } from '../core/types';
 import { createRootContext } from '../core/context';
 import type { ParseContext } from '../core/context';
 import type { ParseResult, Issue } from '../core/types';
@@ -10,7 +10,7 @@ type MemberOutcome = { matched: true; value: unknown } | { matched: false; issue
 
 /** Computes a member's outcome against its own already-settled `subCtx`/`result`. */
 function toOutcome(result: ParseResult<unknown>, subCtx: ParseContext): MemberOutcome {
-  if (result.status === 'valid' && subCtx.issues.length === 0) {
+  if (result.status === 'valid' && !hasBlockingIssues(subCtx.issues)) {
     return { matched: true, value: result.value };
   }
   return { matched: false, issues: subCtx.issues };
@@ -22,7 +22,7 @@ function toOutcome(result: ParseResult<unknown>, subCtx: ParseContext): MemberOu
  * `.safeParseAsync()` (see `Schema.parse()`/`.safeParse()`'s `_hasAsync` guard), so it's safe to
  * propagate instead of throwing. */
 function tryMember(member: AnySchema, input: unknown, ctx: ParseContext): MemberOutcome | Promise<MemberOutcome> {
-  const subCtx = createRootContext(input, { criteriaMode: ctx.criteriaMode, locale: ctx.locale });
+  const subCtx = createRootContext(input, { criteriaMode: ctx.criteriaMode, locale: ctx.locale, ruleSets: ctx.ruleSets });
   // `createRootContext` always sets depth 0 (correct for a genuine root parse), but this is a
   // nested sub-parse — propagate the parent's recursion depth so `lazy()`-recursive shapes that
   // route through a union member still accumulate depth across levels. Without this, MAX_PARSE_DEPTH

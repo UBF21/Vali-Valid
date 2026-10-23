@@ -14,6 +14,13 @@ export class ValiValidError extends Error {
     this.input = input;
   }
 
+  /** The subset of `issues` with a non-`'error'` severity (`'warning'`/`'info'`) — these are
+   * reported but, on their own, never cause a parse to fail; a `ValiValidError` only exists at
+   * all if at least one OTHER issue in `issues` is blocking (`'error'`, or severity omitted). */
+  get warnings(): Issue[] {
+    return this.issues.filter((i) => i.severity && i.severity !== 'error');
+  }
+
   /** Flat map keyed by serialized path — for forms: `{ 'address.zip': ['...'] }`. */
   flatten(): Record<string, string[]> {
     const out: Record<string, string[]> = {};

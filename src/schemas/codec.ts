@@ -1,7 +1,7 @@
 import { Schema } from '../core/schema';
 import { ValiValidError } from '../core/error';
 import { createRootContext } from '../core/context';
-import { INVALID } from '../core/types';
+import { INVALID, hasBlockingIssues } from '../core/types';
 import type { ParseContext } from '../core/context';
 import type { ParseResult, SafeParseResult, ParseOptions } from '../core/types';
 
@@ -87,7 +87,7 @@ export class CodecSchema<I, O> extends Schema<O, I> {
     if (result instanceof Promise) {
       throw new Error('[vali-valid] Async result from a sync encode — use encodeAsync().');
     }
-    if (result.status === 'invalid' || ctx.issues.length > 0) {
+    if (result.status === 'invalid' || hasBlockingIssues(ctx.issues)) {
       throw new ValiValidError(ctx.issues, value);
     }
     return result.value;
@@ -100,7 +100,7 @@ export class CodecSchema<I, O> extends Schema<O, I> {
     if (result instanceof Promise) {
       throw new Error('[vali-valid] Async result from a sync encode — use safeEncodeAsync().');
     }
-    if (result.status === 'invalid' || ctx.issues.length > 0) {
+    if (result.status === 'invalid' || hasBlockingIssues(ctx.issues)) {
       return { success: false, error: new ValiValidError(ctx.issues, value) };
     }
     return { success: true, data: result.value };
@@ -110,7 +110,7 @@ export class CodecSchema<I, O> extends Schema<O, I> {
   async encodeAsync(value: O): Promise<I> {
     const ctx = createRootContext(value, undefined, true);
     const result = await this._invokeEncode(value, ctx);
-    if (result.status === 'invalid' || ctx.issues.length > 0) {
+    if (result.status === 'invalid' || hasBlockingIssues(ctx.issues)) {
       throw new ValiValidError(ctx.issues, value);
     }
     return result.value;
@@ -120,7 +120,7 @@ export class CodecSchema<I, O> extends Schema<O, I> {
   async safeEncodeAsync(value: O, options?: ParseOptions): Promise<SafeParseResult<I>> {
     const ctx = createRootContext(value, options, true);
     const result = await this._invokeEncode(value, ctx);
-    if (result.status === 'invalid' || ctx.issues.length > 0) {
+    if (result.status === 'invalid' || hasBlockingIssues(ctx.issues)) {
       return { success: false, error: new ValiValidError(ctx.issues, value) };
     }
     return { success: true, data: result.value };

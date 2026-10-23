@@ -1,8 +1,8 @@
 import { ValiValidError } from './error';
 import { createRootContext } from './context';
 import type { ParseContext } from './context';
-import type { ParseResult, SafeParseResult, ParseOptions } from './types';
-import { valid, INVALID, isAsyncFunction } from './types';
+import type { ParseResult, SafeParseResult, ParseOptions, Severity, Issue } from './types';
+import { valid, INVALID, isAsyncFunction, hasBlockingIssues } from './types';
 import { runChecks, runChecksAsync } from './run-checks';
 import { RULE_REGISTRY } from '../registry/rule-registry';
 import { createOptionalSchema } from '../modifiers/optional';
@@ -43,12 +43,31 @@ export interface Check {
    * can revalidate this field when one of its declared dependencies changes, the same way it
    * already does for `.when()`. */
   watches?: string[];
+  /** Blocking-ness of a failing `.refine()`/`.check()` check (defaults to `'error'` when omitted
+   * — every pre-existing check behaves exactly as before). See `Severity`/`hasBlockingIssues()`. */
+  severity?: Severity;
+  /** Tag(s) this check belongs to, for `ParseOptions.ruleSets`-based selective validation
+   * (defaults to "always runs" when omitted — this check has no tag to match against, so it
+   * can't be excluded). See `ParseOptions.ruleSets`. */
+  ruleSet?: string | string[];
+}
+
+/** Shared by `safeParse()`/`safeParseAsync()`: once a result is confirmed non-blocking, any
+ * non-error-severity issues collected along the way (warnings/info) ride along on the success
+ * result instead of being silently dropped — omitted entirely (not an empty array) when there
+ * are none, same "absent means none" convention as `Check.watches`. */
+function buildSuccessResult<T>(value: T, issues: Issue[]): SafeParseResult<T> {
+  const warnings = issues.filter((i) => i.severity && i.severity !== 'error');
+  return warnings.length > 0 ? { success: true, data: value, warnings } : { success: true, data: value };
 }
 
 /** `.superRefine()`'s check body — extracted to a top-level function so the `this` member method
  * stays a single flat assignment (avoids nesting an inline closure's own branching inside the
- * check-object literal inside the method). `before`/`fn`/`ctx` semantics are unchanged from the
- * inline version this replaced. */
+ * check-object literal inside the method). Returns `false` (this check "failed", for
+ * `run-checks.ts`'s bookkeeping) only if `fn` pushed at least one BLOCKING (error-severity, or
+ * severity omitted) issue — a `fn` that only pushes `.addIssue({..., severity: 'warning'})` still
+ * reports its issue(s) (already recorded by `fn` itself, nothing more to do here) but doesn't
+ * fail this check, so `.safeParse()` isn't blocked by it either. */
 function runSuperRefine<Output>(
   fn: (value: Output, ctx: ParseContext) => void | Promise<void>,
   value: Output,
@@ -56,10 +75,11 @@ function runSuperRefine<Output>(
 ): boolean | Promise<boolean> {
   const before = ctx.issues.length;
   const result = fn(value, ctx);
+  const noNewBlockingIssues = () => !hasBlockingIssues(ctx.issues.slice(before));
   if (result instanceof Promise) {
-    return result.then(() => ctx.issues.length === before);
+    return result.then(noNewBlockingIssues);
   }
-  return ctx.issues.length === before; // false ⇒ _parse's generic loop won't double-report; superRefine reports via ctx directly
+  return noNewBlockingIssues(); // false ⇒ _parse's generic loop won't double-report; superRefine reports via ctx directly
 }
 
 /**
@@ -117,13 +137,13 @@ export abstract class Schema<Output = unknown, Input = Output> {
     return this._checks.flatMap((c) => c.watches ?? []);
   }
 
-  _check(code: string, fn: (value: Output, ctx: ParseContext) => boolean, msg?: MessageArg, params?: Record<string, unknown>): this {
-    this._checks.push({ code, validate: fn, msg, params });
+  _check(code: string, fn: (value: Output, ctx: ParseContext) => boolean, msg?: MessageArg, params?: Record<string, unknown>, severity?: Severity, ruleSet?: string | string[]): this {
+    this._checks.push({ code, validate: fn, msg, params, severity, ruleSet });
     return this;
   }
 
-  _checkAsync(code: string, fn: (value: Output, ctx: ParseContext) => Promise<boolean>, msg?: MessageArg, params?: Record<string, unknown>): this {
-    this._checks.push({ code, validate: fn, msg, params, async: true });
+  _checkAsync(code: string, fn: (value: Output, ctx: ParseContext) => Promise<boolean>, msg?: MessageArg, params?: Record<string, unknown>, severity?: Severity, ruleSet?: string | string[]): this {
+    this._checks.push({ code, validate: fn, msg, params, async: true, severity, ruleSet });
     this._hasAsyncFlag = true;
     return this;
   }
@@ -200,7 +220,7 @@ export abstract class Schema<Output = unknown, Input = Output> {
     if (result instanceof Promise) {
       throw new Error('[vali-valid] Async result from a sync parse — use parseAsync().');
     }
-    if (result.status === 'invalid' || ctx.issues.length > 0) {
+    if (result.status === 'invalid' || hasBlockingIssues(ctx.issues)) {
       throw new ValiValidError(ctx.issues, input);
     }
     return (result as { status: 'valid'; value: Output }).value;
@@ -222,10 +242,10 @@ export abstract class Schema<Output = unknown, Input = Output> {
     if (result instanceof Promise) {
       throw new Error('[vali-valid] Async result from a sync parse — use safeParseAsync().');
     }
-    if (result.status === 'invalid' || ctx.issues.length > 0) {
+    if (result.status === 'invalid' || hasBlockingIssues(ctx.issues)) {
       return { success: false, error: new ValiValidError(ctx.issues, input) };
     }
-    return { success: true, data: (result as { status: 'valid'; value: Output }).value };
+    return buildSuccessResult((result as { status: 'valid'; value: Output }).value, ctx.issues);
   }
 
   /**
@@ -236,7 +256,7 @@ export abstract class Schema<Output = unknown, Input = Output> {
   async parseAsync(input: unknown): Promise<Output> {
     const ctx = createRootContext(input, undefined, true);
     const result = await this._invokeParse(input, ctx);
-    if (result.status === 'invalid' || ctx.issues.length > 0) {
+    if (result.status === 'invalid' || hasBlockingIssues(ctx.issues)) {
       throw new ValiValidError(ctx.issues, input);
     }
     return (result as { status: 'valid'; value: Output }).value;
@@ -250,10 +270,10 @@ export abstract class Schema<Output = unknown, Input = Output> {
   async safeParseAsync(input: unknown, options?: ParseOptions): Promise<SafeParseResult<Output>> {
     const ctx = createRootContext(input, options, true);
     const result = await this._invokeParse(input, ctx);
-    if (result.status === 'invalid' || ctx.issues.length > 0) {
+    if (result.status === 'invalid' || hasBlockingIssues(ctx.issues)) {
       return { success: false, error: new ValiValidError(ctx.issues, input) };
     }
-    return { success: true, data: (result as { status: 'valid'; value: Output }).value };
+    return buildSuccessResult((result as { status: 'valid'; value: Output }).value, ctx.issues);
   }
 
   /** Attaches a human-readable description, stored in `_metaInfo` for introspection/doc-gen tools. */
@@ -314,13 +334,18 @@ export abstract class Schema<Output = unknown, Input = Output> {
    * the check through `_checkAsync()` so `.parse()`/`.safeParse()` correctly reject upfront with
    * "use parseAsync()" instead of either silently passing or throwing a raw error from inside
    * `runChecks()` (round-2 stress test finding: `.refine(async fn)` had no detection at all prior
-   * to this fix, the same defect class as `superRefine()`'s pre-fix bug). */
-  refine(fn: (value: Output) => boolean | Promise<boolean>, msg?: MessageArg): this {
+   * to this fix, the same defect class as `superRefine()`'s pre-fix bug).
+   *
+   * `options.severity` (defaults to `'error'`) controls whether a failure here blocks the parse —
+   * `'warning'`/`'info'` still report the issue but never flip `safeParse()`'s result to
+   * `success: false`; see `Severity`. `options.ruleSet` tags this check for
+   * `ParseOptions.ruleSets`-based selective validation; omitted means it always runs. */
+  refine(fn: (value: Output) => boolean | Promise<boolean>, msg?: MessageArg, options?: { severity?: Severity; ruleSet?: string | string[] }): this {
     const isAsyncFn = isAsyncFunction(fn);
     if (isAsyncFn) {
-      return this._checkAsync('refine', (v) => fn(v) as Promise<boolean>, msg);
+      return this._checkAsync('refine', (v) => fn(v) as Promise<boolean>, msg, undefined, options?.severity, options?.ruleSet);
     }
-    return this._check('refine', (v) => fn(v) as boolean, msg);
+    return this._check('refine', (v) => fn(v) as boolean, msg, undefined, options?.severity, options?.ruleSet);
   }
 
   /**
@@ -344,16 +369,23 @@ export abstract class Schema<Output = unknown, Input = Output> {
    * `AsyncFunction` heuristic alone — but a function returning a duck-typed, non-`Promise`
    * thenable is NOT caught by either check and silently reproduces this same no-op bug. Always
    * write `async (data, ctx) => {...}` (or return a real `Promise`) to get the real fix.
+   *
+   * `ctx.addIssue({ ..., severity: 'warning' | 'info' })` reports a non-blocking issue — unlike
+   * the default (omitted, meaning `'error'`), it never flips `safeParse()`'s result to
+   * `success: false`; see `Severity`. A single `fn` can freely mix blocking and non-blocking
+   * `addIssue()` calls. `options.ruleSet` tags this whole check for `ParseOptions.ruleSets`-based
+   * selective validation, same convention as `.refine()`'s `options.ruleSet`.
    */
   superRefine(
     fn: (value: Output, ctx: ParseContext) => void | Promise<void>,
-    options?: { watches?: string[] },
+    options?: { watches?: string[]; ruleSet?: string | string[] },
   ): this {
     const isAsyncFn = isAsyncFunction(fn);
     const check: Check = {
       code: 'superRefine',
       validate: (v: Output, ctx: ParseContext) => runSuperRefine(fn, v, ctx),
       watches: options?.watches,
+      ruleSet: options?.ruleSet,
     };
     if (isAsyncFn) {
       check.async = true;

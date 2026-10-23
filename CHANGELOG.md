@@ -3,6 +3,30 @@
 All notable changes to vali-valid are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
+## [4.6.0] — 2026-10-23
+
+### Added
+- **Severity levels.** `.refine(fn, msg, { severity: 'warning' | 'info' })` and
+  `.superRefine(fn)`'s `ctx.addIssue({ ..., severity: 'warning' | 'info' })` report an issue
+  without blocking the parse — `severity` omitted (every pre-existing call site) still means
+  `'error'` and behaves exactly as before. `safeParse()`/`safeParseAsync()`'s success result
+  gains an optional `warnings` field (present only when there's at least one); `ValiValidError`
+  gains a `.warnings` getter alongside its existing `.issues`. Modeled on FluentValidation-style
+  `.WithSeverity()` — e.g. "password too short" (error, blocks) vs "password is weak, no
+  uppercase" (warning, doesn't). Touches `union()`'s member-matching, `.catch()`'s
+  fallback-trigger decision, and `codec()`'s reverse direction too, via the shared
+  `hasBlockingIssues()` choke point — a warning-only union member now correctly matches, and
+  `.catch()` doesn't substitute its fallback for a warning-only failure.
+- **RuleSets.** `.refine(fn, msg, { ruleSet: 'step1' })` / `.superRefine(fn, { ruleSet: 'step1' })`
+  tags a check; `ParseOptions.ruleSets: ['step1']` restricts a parse call to only the checks
+  tagged with one of the given sets — an UNTAGGED check always runs regardless (deliberately
+  simpler than FluentValidation's implicit-"default"-ruleset convention, which requires
+  remembering to include `'default'` or untagged rules silently stop running). Lets one field's
+  own rule chain carry a DIFFERENT active subset per wizard step/request without maintaining
+  separate schema instances for each step. Does not replace `.pick()`/`.omit()`/`.partial()` —
+  those already cover skipping whole FIELDS of an object; `ruleSets` is for selecting a subset of
+  ONE field's own checks.
+
 ## [4.5.1] — 2026-10-23
 
 ### Fixed

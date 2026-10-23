@@ -1,4 +1,4 @@
-import type { Issue, ParseOptions } from './types';
+import type { Issue, ParseOptions, Severity } from './types';
 import { getMessageForLocale, getLocale } from '../i18n/index';
 import type { Locale } from '../i18n/index';
 
@@ -23,12 +23,14 @@ export interface ParseContext {
   /** `'all'` collects every issue; `'firstError'` stops at the first failing check per schema. */
   criteriaMode: 'all' | 'firstError';
   locale: string | undefined;
+  /** See `ParseOptions.ruleSets` — `undefined` (the default) means "run every check." */
+  ruleSets: string[] | undefined;
   async: boolean;
   /** Current `lazy()` recursion depth — see `MAX_PARSE_DEPTH`. */
   depth: number;
   /** Records a validation issue at the current `path` (or an explicit override), resolving its
    * message via i18n unless `message` is given explicitly. */
-  addIssue(partial: { code: string; message?: string; params?: Record<string, unknown>; path?: (string | number)[]; unionErrors?: Issue[][] }): void;
+  addIssue(partial: { code: string; message?: string; params?: Record<string, unknown>; path?: (string | number)[]; unionErrors?: Issue[][]; severity?: Severity }): void;
 }
 
 /** Creates a fresh `ParseContext` for a top-level `parse()`/`safeParse()`/`parseAsync()`/
@@ -42,6 +44,7 @@ export function createRootContext(root: unknown, options?: ParseOptions, isAsync
     issues,
     criteriaMode: options?.criteriaMode ?? 'all',
     locale: options?.locale,
+    ruleSets: options?.ruleSets,
     async: isAsync,
     depth: 0,
     addIssue(partial) {
@@ -53,6 +56,7 @@ export function createRootContext(root: unknown, options?: ParseOptions, isAsync
         message,
         params: partial.params,
         unionErrors: partial.unionErrors,
+        severity: partial.severity,
       });
     },
   };

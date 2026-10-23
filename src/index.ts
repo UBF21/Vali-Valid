@@ -1,5 +1,5 @@
 export { Schema } from './core/schema';
-export type { ParseResult, SafeParseResult, ParseOptions, Issue } from './core/types';
+export type { ParseResult, SafeParseResult, ParseOptions, Issue, Severity } from './core/types';
 export { ValiValidError } from './core/error';
 
 export { string, StringSchema } from './schemas/string';
