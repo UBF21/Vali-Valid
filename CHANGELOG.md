@@ -3,6 +3,19 @@
 All notable changes to vali-valid are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
+## [4.7.4] — 2026-10-23
+
+### Added
+- `FormController.validateArrayItemWithWarnings()`/`.validateArrayItemWithWarningsAsync()` — like
+  `validateArrayItem()`/`.validateArrayItemAsync()`, but returns `{ errors: string[] | null;
+  warnings: string[] }` from a single parse call, mirroring `validateFieldWithWarnings()` for
+  array items. Previously a warning-only array item (no blocking error at all) was indistinguishable
+  from a fully clean one — `validateArrayItem()` returned `null` either way, and also incorrectly
+  folded a warning-severity issue into its error messages when mixed with a blocking error on the
+  same item (same bug class `validateField()` had before the v4.7.2 fix). `validateArrayItem()`/
+  `.validateArrayItemAsync()` now delegate to the new methods' `.errors`, so they no longer mix
+  warnings into their returned errors either.
+
 ## [4.7.3] — 2026-10-23
 
 ### Fixed

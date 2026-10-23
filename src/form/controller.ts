@@ -105,17 +105,52 @@ export class FormController<S extends Shape> {
    * array's own checks (`.min()`/`.max()`/`.arrayUnique()`/etc.), which only need to see the full
    * array and so only make sense to check once the item is actually committed. Throws if `field`
    * isn't a `vv.array()` field. Use `validateArrayItemAsync()` if the item schema has async rules.
+   * A `'warning'`/`'info'`-severity issue on this item is never included here (same split
+   * `validateField()` makes) — use `validateArrayItemWithWarnings()` to get both.
    * @returns `null` if the item is valid, otherwise its list of error messages.
    */
   validateArrayItem(field: keyof S, value: unknown, options?: ParseOptions): string[] | null {
-    const result = this.itemSchemaOf(field).safeParse(value, options) as SafeParseResult<unknown>;
-    return result.success ? null : result.error.issues.map((i) => i.message);
+    return this.validateArrayItemWithWarnings(field, value, options).errors;
   }
 
   /** Async counterpart of `validateArrayItem()` for an item schema with async rules. */
   async validateArrayItemAsync(field: keyof S, value: unknown, options?: ParseOptions): Promise<string[] | null> {
+    return (await this.validateArrayItemWithWarningsAsync(field, value, options)).errors;
+  }
+
+  // Shared by validateArrayItemWithWarnings(Async): splits an item-level result's issues by
+  // severity — no field-path filter needed (unlike fieldIssuesSplit) since the item schema
+  // parses the value in isolation, so every issue in the result already belongs to this item.
+  private itemIssuesSplit(result: SafeParseResult<unknown>): { errors: string[] | null; warnings: string[] } {
+    if (result.success) {
+      return { errors: null, warnings: (result.warnings ?? []).map((i) => i.message) };
+    }
+    const errors = result.error.issues.filter((i) => !i.severity || i.severity === 'error').map((i) => i.message);
+    const warnings = result.error.warnings.map((i) => i.message);
+    return { errors: errors.length > 0 ? errors : null, warnings };
+  }
+
+  /**
+   * Like `validateArrayItem()`, but returns this item's non-blocking (`'warning'`/`'info'`-
+   * severity) messages alongside its blocking errors, from a single parse call — mirrors
+   * `validateFieldWithWarnings()` for array items (previously the only way to see a warning-only
+   * array item, e.g. one with no blocking error at all, was to re-parse and read `.warnings`
+   * manually; `validateArrayItem()` alone returned `null`, indistinguishable from a fully clean
+   * item). `warnings` is `[]` (never `null`) when there are none.
+   */
+  validateArrayItemWithWarnings(field: keyof S, value: unknown, options?: ParseOptions): { errors: string[] | null; warnings: string[] } {
+    const result = this.itemSchemaOf(field).safeParse(value, options) as SafeParseResult<unknown>;
+    return this.itemIssuesSplit(result);
+  }
+
+  /** Async counterpart of `validateArrayItemWithWarnings()`. */
+  async validateArrayItemWithWarningsAsync(
+    field: keyof S,
+    value: unknown,
+    options?: ParseOptions
+  ): Promise<{ errors: string[] | null; warnings: string[] }> {
     const result = (await this.itemSchemaOf(field).safeParseAsync(value, options)) as SafeParseResult<unknown>;
-    return result.success ? null : result.error.issues.map((i) => i.message);
+    return this.itemIssuesSplit(result);
   }
 
   // Shared by validateField(Async)/validateFieldWithWarnings(Async): splits a parse result's

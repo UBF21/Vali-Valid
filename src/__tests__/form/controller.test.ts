@@ -151,6 +151,25 @@ describe('FormController', () => {
     expect(await fc.validateArrayItemAsync('tags', 'ok')).toBeNull();
   });
 
+  it('validateArrayItemWithWarnings() exposes a warning-only item that validateArrayItem() alone would show as clean (regression, v4.7.4)', () => {
+    const TagsSchema = object({
+      tags: array(string().minLength(2).refine((v) => v === v.toLowerCase(), 'Tip: lowercase preferred', { severity: 'warning' })),
+    });
+    const fc = new FormController(TagsSchema);
+    expect(fc.validateArrayItem('tags', 'OK')).toBeNull(); // warning-only item: errors alone show clean
+    expect(fc.validateArrayItemWithWarnings('tags', 'OK')).toEqual({ errors: null, warnings: ['Tip: lowercase preferred'] });
+    expect(fc.validateArrayItemWithWarnings('tags', 'x')).toEqual({ errors: ['The field must have at least 2 characters.'], warnings: [] });
+  });
+
+  it('validateArrayItemWithWarningsAsync() splits severity for an async item schema', async () => {
+    const TagsSchema = object({
+      tags: array(string().refine(async (v) => v !== 'banned', 'Tag is banned').refine((v) => v !== 'shout', 'Tip: avoid ALL CAPS', { severity: 'warning' })),
+    });
+    const fc = new FormController(TagsSchema);
+    expect(await fc.validateArrayItemWithWarningsAsync('tags', 'shout')).toEqual({ errors: null, warnings: ['Tip: avoid ALL CAPS'] });
+    expect(await fc.validateArrayItemWithWarningsAsync('tags', 'banned')).toEqual({ errors: ['Tag is banned'], warnings: [] });
+  });
+
   it('flatten() converts a safeParse error into the v3-shaped flat map', () => {
     const fc = new FormController(UserSchema);
     const result = UserSchema.safeParse({ name: 'A', country: 'US', state: '' });
