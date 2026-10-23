@@ -36,6 +36,28 @@ export interface Check {
   msg?: string;
   params?: Record<string, unknown>;
   async?: boolean;
+  /** Sibling field names this check reads via `ctx.parent` (declared by `.superRefine(fn,
+   * { watches })`) — feeds `Schema._dependsOn` so a consumer (e.g. `FormController.watchersOf()`)
+   * can revalidate this field when one of its declared dependencies changes, the same way it
+   * already does for `.when()`. */
+  watches?: string[];
+}
+
+/** `.superRefine()`'s check body — extracted to a top-level function so the `this` member method
+ * stays a single flat assignment (avoids nesting an inline closure's own branching inside the
+ * check-object literal inside the method). `before`/`fn`/`ctx` semantics are unchanged from the
+ * inline version this replaced. */
+function runSuperRefine<Output>(
+  fn: (value: Output, ctx: ParseContext) => void | Promise<void>,
+  value: Output,
+  ctx: ParseContext,
+): boolean | Promise<boolean> {
+  const before = ctx.issues.length;
+  const result = fn(value, ctx);
+  if (result instanceof Promise) {
+    return result.then(() => ctx.issues.length === before);
+  }
+  return ctx.issues.length === before; // false ⇒ _parse's generic loop won't double-report; superRefine reports via ctx directly
 }
 
 /**
@@ -79,6 +101,15 @@ export abstract class Schema<Output = unknown, Input = Output> {
 
   get _isWhen(): boolean {
     return this._isWhenFlag;
+  }
+
+  /** Sibling field names this schema's validation depends on: `.when()`'s watched fields (see
+   * `WhenSchema`'s override) plus any `watches` declared on a `.superRefine()` check chained
+   * directly onto this schema. A form adapter uses this to know which fields to revalidate when
+   * one of their siblings changes — previously only possible for `.when()`, via hand-rolled
+   * duck-typing on its internal `fields` property. */
+  get _dependsOn(): string[] {
+    return this._checks.flatMap((c) => c.watches ?? []);
   }
 
   _check(code: string, fn: (value: Output, ctx: ParseContext) => boolean, msg?: MessageArg, params?: Record<string, unknown>): this {
@@ -309,18 +340,15 @@ export abstract class Schema<Output = unknown, Input = Output> {
    * thenable is NOT caught by either check and silently reproduces this same no-op bug. Always
    * write `async (data, ctx) => {...}` (or return a real `Promise`) to get the real fix.
    */
-  superRefine(fn: (value: Output, ctx: ParseContext) => void | Promise<void>): this {
+  superRefine(
+    fn: (value: Output, ctx: ParseContext) => void | Promise<void>,
+    options?: { watches?: string[] },
+  ): this {
     const isAsyncFn = isAsyncFunction(fn);
     const check: Check = {
       code: 'superRefine',
-      validate: (v: Output, ctx: ParseContext) => {
-        const before = ctx.issues.length;
-        const result = fn(v, ctx);
-        if (result instanceof Promise) {
-          return result.then(() => ctx.issues.length === before);
-        }
-        return ctx.issues.length === before; // false ⇒ _parse's generic loop won't double-report; superRefine reports via ctx directly
-      },
+      validate: (v: Output, ctx: ParseContext) => runSuperRefine(fn, v, ctx),
+      watches: options?.watches,
     };
     if (isAsyncFn) {
       check.async = true;

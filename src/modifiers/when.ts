@@ -51,6 +51,13 @@ export function createWhenSchema(SchemaClass: typeof SchemaBase) {
       (this as any)._isWhenFlag = true;
     }
 
+    // Overrides the base `Schema._dependsOn` getter — adds `this.fields` (the watched sibling(s)
+    // `.when()` itself reads via `ctx.parent`) on top of whatever `super._dependsOn` already
+    // contributes from any `.superRefine({ watches })` chained directly onto this `.when()`.
+    get _dependsOn(): string[] {
+      return [...this.fields, ...super._dependsOn];
+    }
+
     // BUG FIX (round-3 stress test): must run `.refine()`/`.superRefine()`/`.check()` chained
     // onto THIS `.when()` wrapper (via the shared `runOwnChecks()` helper, same convention as
     // every other modifier). Previously this method returned the selected branch's `_parse()`

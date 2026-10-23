@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { FormController } from '../../form/controller';
 import { object } from '../../schemas/object';
 import { string } from '../../schemas/string';
+import { number } from '../../schemas/number';
+import { array } from '../../schemas/array';
 
 describe('FormController', () => {
   const UserSchema = object({
@@ -36,6 +38,53 @@ describe('FormController', () => {
     });
     const fc = new FormController(DupeSchema);
     expect(fc.watchersOf('country')).toEqual(['state']);
+  });
+
+  it("watchersOf() also tracks a hand-rolled .superRefine({ watches }) cross-field check — not just .when()", () => {
+    const ConfirmSchema = object({
+      password: string(),
+      confirmPassword: string().superRefine(
+        (v, ctx) => {
+          if (v !== (ctx.parent as { password?: string } | undefined)?.password) {
+            ctx.addIssue({ code: 'custom', message: 'Passwords must match' });
+          }
+        },
+        { watches: ['password'] },
+      ),
+    });
+    const fc = new FormController(ConfirmSchema);
+    expect(fc.watchersOf('password')).toEqual(['confirmPassword']);
+  });
+
+  it('fieldMeta() returns whatever was passed to .meta() on that field', () => {
+    const MetaSchema = object({
+      email: string().meta({ label: 'Email', widget: 'email' }),
+      age: number(),
+    });
+    const fc = new FormController(MetaSchema);
+    expect(fc.fieldMeta('email')).toEqual({ label: 'Email', widget: 'email' });
+    expect(fc.fieldMeta('age')).toBeUndefined();
+  });
+
+  it('validateArrayItem() validates one element against the array\'s item schema, ignoring the array\'s own min()', () => {
+    const TagsSchema = object({ tags: array(string().minLength(2)).min(3, 'Need at least 3 tags') });
+    const fc = new FormController(TagsSchema);
+    expect(fc.validateArrayItem('tags', 'x')).toEqual(['The field must have at least 2 characters.']);
+    expect(fc.validateArrayItem('tags', 'ok')).toBeNull(); // valid item even though the array itself has only 1 < 3
+  });
+
+  it('validateArrayItem() throws for a non-array field', () => {
+    const fc = new FormController(UserSchema);
+    expect(() => fc.validateArrayItem('name', 'x')).toThrow(/not a vv.array\(\) field/);
+  });
+
+  it('validateArrayItemAsync() validates one element against an async item schema', async () => {
+    const AsyncTagsSchema = object({
+      tags: array(string().refine(async (v) => v !== 'banned', 'Tag is banned')),
+    });
+    const fc = new FormController(AsyncTagsSchema);
+    expect(await fc.validateArrayItemAsync('tags', 'banned')).toEqual(['Tag is banned']);
+    expect(await fc.validateArrayItemAsync('tags', 'ok')).toBeNull();
   });
 
   it('flatten() converts a safeParse error into the v3-shaped flat map', () => {

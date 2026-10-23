@@ -22,13 +22,14 @@ export class FormController<S extends Shape> {
     }
   }
 
-  // Duck-type a `.when()`-wrapped schema by its unique `fields: string[]` property — the real
-  // WhenSchema class is anonymous inside `createWhenSchema`'s closure (Task 23) and never
-  // exported as a value, so `instanceof` isn't possible here.
+  // `_dependsOn` (base `Schema` getter, `core/schema.ts`) covers both `.when()`'s watched
+  // sibling(s) and any `.superRefine(fn, { watches })` declared directly on this field — before
+  // `_dependsOn` existed, this only checked `.when()`'s own `fields` property via duck-typing, so
+  // a hand-rolled cross-field `.superRefine()` was invisible to `watchersOf()` and never got
+  // revalidated when its declared sibling changed.
   private registerWatchedFields(fieldName: string, fieldSchema: unknown): void {
-    const watchedFields = (fieldSchema as { fields?: unknown }).fields;
-    if (!Array.isArray(watchedFields)) return;
-    for (const watched of watchedFields as string[]) {
+    const watchedFields = (fieldSchema as { _dependsOn?: string[] })._dependsOn ?? [];
+    for (const watched of watchedFields) {
       const watchers = this.watchMap.get(watched) ?? [];
       if (!watchers.includes(fieldName)) this.watchMap.set(watched, [...watchers, fieldName]);
     }
@@ -43,6 +44,54 @@ export class FormController<S extends Shape> {
    */
   watchersOf(field: string): string[] {
     return this.watchMap.get(field) ?? [];
+  }
+
+  /**
+   * Use case: a form UI wants to auto-render a label/placeholder/widget/order for `field` without
+   * reaching into the schema's internal `shape`/`_metaInfo` directly. Returns whatever was passed
+   * to that field's `.meta({...})` call (e.g. `.meta({ label: 'Email', widget: 'email' })`), or
+   * `undefined` if the field never called `.meta()`. Field-level only — this does not read
+   * `.describe()`'s separate `description` string; call `.meta({ description: '...' })` instead if
+   * you want it exposed here too.
+   */
+  fieldMeta(field: keyof S): Record<string, unknown> | undefined {
+    const shape = (this.schema as unknown as { shape: Shape }).shape;
+    const fieldSchema = shape[field as string] as unknown as { _metaInfo?: { data?: Record<string, unknown> } };
+    return fieldSchema._metaInfo?.data;
+  }
+
+  // Shared by validateArrayItem/validateArrayItemAsync: a `vv.array(x)` field's `.item` is the
+  // per-element schema (public on `ArraySchema`, but type-only from `vali-valid` — no runtime
+  // class to `instanceof`-check, same as `WhenSchema`/`ObjectSchema`). Duck-type on `.item` being
+  // a schema (has `.safeParse`), not just present, since `SetSchema` also has a `.item` property
+  // (same misdetection risk `vali-valid-angular`'s `isArraySchema` already guards against).
+  private itemSchemaOf(field: keyof S): { safeParse: Function; safeParseAsync: Function } {
+    const shape = (this.schema as unknown as { shape: Shape }).shape;
+    const fieldSchema = shape[field as string] as unknown as { item?: unknown };
+    const item = fieldSchema.item as { safeParse?: unknown; safeParseAsync?: unknown } | undefined;
+    if (!item || typeof item.safeParse !== 'function') {
+      throw new Error(`[vali-valid] Field "${String(field)}" is not a vv.array() field — validateArrayItem() needs an array schema.`);
+    }
+    return item as { safeParse: Function; safeParseAsync: Function };
+  }
+
+  /**
+   * Validates a single array element against its item schema in isolation — e.g. live feedback
+   * on one "add tag" input before it's pushed into the array — without re-running the whole
+   * array's own checks (`.min()`/`.max()`/`.arrayUnique()`/etc.), which only need to see the full
+   * array and so only make sense to check once the item is actually committed. Throws if `field`
+   * isn't a `vv.array()` field. Use `validateArrayItemAsync()` if the item schema has async rules.
+   * @returns `null` if the item is valid, otherwise its list of error messages.
+   */
+  validateArrayItem(field: keyof S, value: unknown, options?: ParseOptions): string[] | null {
+    const result = this.itemSchemaOf(field).safeParse(value, options) as SafeParseResult<unknown>;
+    return result.success ? null : result.error.issues.map((i) => i.message);
+  }
+
+  /** Async counterpart of `validateArrayItem()` for an item schema with async rules. */
+  async validateArrayItemAsync(field: keyof S, value: unknown, options?: ParseOptions): Promise<string[] | null> {
+    const result = (await this.itemSchemaOf(field).safeParseAsync(value, options)) as SafeParseResult<unknown>;
+    return result.success ? null : result.error.issues.map((i) => i.message);
   }
 
   // Shared by validateField/validateFieldAsync: pulls just `field`'s messages out of a parse result.

@@ -31,6 +31,11 @@ describe('.when()', () => {
     expect(typeof emailField.safeParse('x')).toBe('object'); // still a string-typed schema at runtime
   });
 
+  it('_dependsOn on a .when() field returns its watched fields', () => {
+    const whenField = string().when('method', { is: 'email', then: string().email() });
+    expect(whenField._dependsOn).toEqual(['method']);
+  });
+
   it('_isWhen is true only for a .when()-wrapped schema, not its base/then/otherwise', () => {
     const base = string();
     const whenField = base.when('method', { is: 'email', then: string().email() });

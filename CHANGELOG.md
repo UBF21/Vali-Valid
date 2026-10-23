@@ -3,6 +3,30 @@
 All notable changes to vali-valid are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
+## [4.4.0] — 2026-10-22
+
+### Added
+- `Schema.superRefine(fn, { watches })` — declares which sibling field(s) a hand-rolled
+  cross-field check reads via `ctx.parent`, the same way `.when()` already declares its watched
+  field(s). Feeds the new `Schema._dependsOn` getter (base class, aggregates `.when()`'s `fields`
+  plus every `watches` array on the schema's own checks), which `vali-valid/form`'s
+  `FormController.watchersOf()` now reads instead of only detecting `.when()` — previously a
+  `.superRefine()`-based cross-field check (e.g. a hand-rolled "confirm password") was invisible
+  to `watchersOf()` and never got revalidated when its sibling changed, unlike an equivalent
+  `.when()` field. No existing `.superRefine()` call site needs to change — `watches` is optional
+  and additive.
+- `FormController.fieldMeta(field)` — returns whatever was passed to that field's `.meta({...})`
+  call (e.g. `label`/`placeholder`/`widget`/`order`), so a form adapter can auto-render a field's
+  label/widget without reaching into the schema's internal `shape`/`_metaInfo` directly. `.meta()`
+  itself already existed; this just gives adapters an official, documented way to read it back per
+  field instead of reinventing the same private-ish access.
+- `FormController.validateArrayItem(field, value, options?)` /
+  `.validateArrayItemAsync(field, value, options?)` — validates one array element against its
+  item schema in isolation (e.g. instant feedback on an "add tag" input before it's committed),
+  without re-running the whole array's own checks (`.min()`/`.max()`/`.arrayUnique()`/etc.), which
+  only make sense once the item is actually in the array. Throws a clear error if `field` isn't a
+  `vv.array()` field.
+
 ## [4.3.2] — 2026-10-22
 
 ### Added

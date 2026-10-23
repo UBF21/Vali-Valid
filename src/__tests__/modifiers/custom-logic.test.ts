@@ -40,6 +40,17 @@ describe('refine/superRefine/transform/pipe', () => {
     expect(s.safeParse('xyz').success).toBe(false);
   });
 
+  it('superRefine(fn, { watches }) feeds Schema._dependsOn, refine() never does (no ctx)', () => {
+    const watched = new TestString().superRefine(() => {}, { watches: ['password', 'confirmPassword'] });
+    expect(watched._dependsOn).toEqual(['password', 'confirmPassword']);
+
+    const unwatched = new TestString().superRefine(() => {});
+    expect(unwatched._dependsOn).toEqual([]);
+
+    const refined = new TestString().refine(() => true);
+    expect(refined._dependsOn).toEqual([]);
+  });
+
   it('superRefine() can push multiple issues via ctx', () => {
     const s = new TestString().superRefine((v, ctx) => {
       if (v.length < 3) ctx.addIssue({ code: 'tooShort', message: 'too short' });
