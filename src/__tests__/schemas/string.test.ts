@@ -122,6 +122,19 @@ describe('StringSchema', () => {
     expect(string().uuid(5).safeParse('123e4567-e89b-42d3-a456-426614174000').success).toBe(false);
   });
 
+  it('uuid(7) checks v7 explicitly', () => {
+    expect(string().uuid(7).safeParse('123e4567-e89b-72d3-a456-426614174000').success).toBe(true);
+    expect(string().uuid(7).safeParse('123e4567-e89b-42d3-a456-426614174000').success).toBe(false);
+  });
+
+  it("uuid('any') accepts any RFC-4122 version (1/3/4/5/7), unlike the no-argument v4-only default", () => {
+    const anyUuid = string().uuid('any');
+    expect(anyUuid.safeParse('123e4567-e89b-12d3-a456-426614174000').success).toBe(true); // v1
+    expect(anyUuid.safeParse('123e4567-e89b-42d3-a456-426614174000').success).toBe(true); // v4
+    expect(anyUuid.safeParse('123e4567-e89b-72d3-a456-426614174000').success).toBe(true); // v7
+    expect(string().uuid().safeParse('123e4567-e89b-12d3-a456-426614174000').success).toBe(false); // v1 rejected by the v4-only default
+  });
+
   it('passwordStrength() rejects a string longer than 128 characters before running the regex', () => {
     expect(string().passwordStrength().safeParse('Ab1!'.repeat(40)).success).toBe(false);
   });

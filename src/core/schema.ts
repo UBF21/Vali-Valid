@@ -20,6 +20,8 @@ import { createIntersectionSchema } from '../schemas/intersection';
 import type { IntersectionSchema } from '../schemas/intersection';
 import { createWhenSchema } from '../modifiers/when';
 import type { WhenConfig, WhenSchema } from '../modifiers/when';
+import { createSwitchOnSchema } from '../modifiers/switch-on';
+import type { SwitchOnSchema } from '../modifiers/switch-on';
 import type { OptionalSchemaType } from '../modifiers/optional';
 import type { NullableSchemaType } from '../modifiers/nullable';
 import type { NullishSchemaType } from '../modifiers/nullish';
@@ -78,10 +80,13 @@ export abstract class Schema<Output = unknown, Input = Output> {
   _checks: Check[] = [];
   _metaInfo: { description?: string; data?: Record<string, unknown> } = {};
   _hasAsyncFlag = false;
-  /** Flipped `true` only by `WhenSchema`'s constructor (see modifiers/when.ts) — `WhenSchema`
-   * itself has no exported runtime identity to `instanceof`-check against, so this getter is the
-   * supported way for a consumer (e.g. a framework adapter deciding whether a field needs
-   * whole-object context to validate) to detect a `.when()`-wrapped schema. */
+  /** Flipped `true` by `WhenSchema`'s and `SwitchOnSchema`'s constructors (see modifiers/when.ts,
+   * modifiers/switch-on.ts) — neither has an exported runtime identity to `instanceof`-check
+   * against, so this getter is the supported way for a consumer (e.g. a framework adapter
+   * deciding whether a field needs whole-object context to validate) to detect a `.when()`- or
+   * `.switchOn()`-wrapped schema — both read a sibling via `ctx.parent` and so can't be validated
+   * in isolation. The name predates `.switchOn()`; kept rather than renamed to avoid a breaking
+   * change for any adapter already reading it. */
   _isWhenFlag = false;
 
   /** Subclass hook: validates/coerces `input` and returns the structural parse result. Called by
@@ -413,6 +418,19 @@ export abstract class Schema<Output = unknown, Input = Output> {
     const fields = Array.isArray(fieldOrFields) ? fieldOrFields : [fieldOrFields];
     return new WhenSchemaClass(this, fields, config) as unknown as WhenSchema<this>;
   }
+
+  /**
+   * Fluent switch/case over a sibling discriminator field: `.switchOn('plan').case('free', then1)
+   * .case('pro', then2).default(fallback)`. Each `.case(value, then)` is tried in order (first
+   * `===` match wins, no fallthrough); `.default()` runs when none match (falls back to this
+   * schema itself if `.default()` is never called). Unlike `.when()` — a single binary branch
+   * declared up front in one call — this reads naturally as an N-way switch without manually
+   * nesting `.when()` inside `otherwise` for a 3rd+ branch. Same **runtime-only** behavior-switch
+   * caveat as `.when()`: the statically inferred TS output type is always this schema's type.
+   */
+  switchOn(field: string): SwitchOnSchema<this> {
+    return new SwitchOnSchemaClass(this, field) as unknown as SwitchOnSchema<this>;
+  }
 }
 
 /**
@@ -435,6 +453,7 @@ const ArraySchemaClass = createArraySchema(Schema);
 const UnionSchemaClass = createUnionSchema(Schema);
 const IntersectionSchemaClass = createIntersectionSchema(Schema);
 const WhenSchemaClass = createWhenSchema(Schema);
+const SwitchOnSchemaClass = createSwitchOnSchema(Schema);
 
 /** Creates a schema valid if the input matches ANY of `members`. Equivalent to chaining `.or()`
  * repeatedly, but accepts an arbitrary-length array up front. */

@@ -3,6 +3,24 @@
 All notable changes to vali-valid are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
+## [4.5.0] — 2026-10-23
+
+### Added
+- `Schema.switchOn(field).case(value, then).case(value2, then2).default(fallback)` — fluent
+  N-way switch/case over a sibling discriminator field, modeled on the `SwitchOn`/`Case` pattern
+  from a sibling FluentValidation-style C# library. `.when()` already covers a single binary
+  branch (`is`/`then`/`otherwise`); expressing a 3rd+ branch with it meant manually nesting
+  `.when()` inside `otherwise`. `.switchOn()` reads naturally instead: each `.case()` is tried in
+  declared order (first `===` match wins, no fallthrough), `.default()` runs when none match
+  (falls back to the base schema itself if `.default()` is never called). Built on the same
+  `ctx.parent` mechanism `.when()` uses — `_isWhen`/`_dependsOn` both report a `.switchOn()` field
+  the same way they already do for `.when()`, so `FormController.watchersOf()` and every adapter's
+  `needsGroupOwnership()`-style check pick it up with no adapter-side changes needed.
+- `string().uuid(7)` — UUID v7 support (previously 1/3/4/5 only).
+- `string().uuid('any')` — accepts any RFC-4122 UUID version (1/3/4/5/7) instead of pinning to
+  one. The no-argument default stays v4-only, unchanged, for backward compatibility with every
+  existing `.uuid()` call site.
+
 ## [4.4.0] — 2026-10-22
 
 ### Added

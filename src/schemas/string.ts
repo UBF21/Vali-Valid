@@ -64,7 +64,7 @@ export class StringSchema extends Schema<string> {
   hexColor(msg?: string) { return this._check('hexColor', v.validateHexColor, msg); }
   ipv4(msg?: string) { return this._check('ipv4', v.validateIPv4, msg); }
   ipv6(msg?: string) { return this._check('ipv6', v.validateIPv6, msg); }
-  uuid(version?: 1 | 3 | 4 | 5, msg?: string) { return this._check('uuid', (val) => v.validateUUID(val, version), msg, { version }); }
+  uuid(version?: 1 | 3 | 4 | 5 | 7 | 'any', msg?: string) { return this._check('uuid', (val) => v.validateUUID(val, version), msg, { version }); }
   json(msg?: string) { return this._check('json', v.validateJson, msg); }
   phone(msg?: string) { return this._check('phone', v.validatePhone, msg); }
   creditCard(msg?: string) { return this._check('creditCard', v.validateCreditCard, msg); }

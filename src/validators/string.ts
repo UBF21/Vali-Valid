@@ -21,6 +21,10 @@ const REGEX_UUID_V1 = /^[0-9a-f]{8}-[0-9a-f]{4}-1[0-9a-f]{3}-[89ab][0-9a-f]{3}-[
 const REGEX_UUID_V3 = /^[0-9a-f]{8}-[0-9a-f]{4}-3[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const REGEX_UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const REGEX_UUID_V5 = /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const REGEX_UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+// Any RFC 4122 version (1-5 or 7 — version 6/8 are rarer draft/experimental variants not matched
+// here) with a valid variant nibble (8/9/a/b) — i.e. "it's A uuid", not pinned to one version.
+const REGEX_UUID_ANY = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-57][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const REGEX_SEMVER = /^\d+\.\d+\.\d+(\-[a-zA-Z0-9._-]+)?(\+[a-zA-Z0-9._-]+)?$/;
 const REGEX_BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 const REGEX_IPV6 = /^(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:(:[0-9a-fA-F]{1,4}){1,6}|:(:[0-9a-fA-F]{1,4}){1,7}|fe80:(:[0-9a-fA-F]{0,4}){0,4}%[0-9a-zA-Z]{1,}|::(ffff(:0{1,4})?:)?(25[0-5]|(2[0-4]|1?[0-9])?[0-9])(\.(25[0-5]|(2[0-4]|1?[0-9])?[0-9])){3}|([0-9a-fA-F]{1,4}:){1,4}:(25[0-5]|(2[0-4]|1?[0-9])?[0-9])(\.(25[0-5]|(2[0-4]|1?[0-9])?[0-9])){3}|::)$/;
@@ -132,11 +136,16 @@ export const validateIPv4 = (value: string): boolean => REGEX_IPV4.test(value);
 export const validateIPv6 = (value: string): boolean =>
   typeof value === 'string' && value.length <= 45 && REGEX_IPV6.test(value);
 
-/** UUID of the given RFC-4122 version (1/3/4/5); defaults to v4 when `version` is omitted. */
-export const validateUUID = (value: string, version?: 1 | 3 | 4 | 5): boolean => {
+/** UUID of the given RFC-4122 version (1/3/4/5/7); defaults to v4 when `version` is omitted (kept
+ * for backward compatibility with every existing `.uuid()` call site — changing the no-argument
+ * default to "any version" would silently loosen validation for every caller already relying on
+ * it). Pass `'any'` explicitly to accept any RFC-4122 version instead of pinning to one. */
+export const validateUUID = (value: string, version?: 1 | 3 | 4 | 5 | 7 | 'any'): boolean => {
   if (version === 1) return REGEX_UUID_V1.test(value);
   if (version === 3) return REGEX_UUID_V3.test(value);
   if (version === 5) return REGEX_UUID_V5.test(value);
+  if (version === 7) return REGEX_UUID_V7.test(value);
+  if (version === 'any') return REGEX_UUID_ANY.test(value);
   return REGEX_UUID_V4.test(value); // default v4
 };
 
