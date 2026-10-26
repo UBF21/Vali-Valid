@@ -79,9 +79,9 @@
   "sideEffects": false,
   "repository": {
     "type": "git",
-    "url": "https://github.com/UBF21/Vali-Valid"
+    "url": "https://github.com/UBF21/Vali-Valid.git"
   },
-  "homepage": "https://vali-valid-docs.netlify.app/",
+  "homepage": "https://vali-valid-docs.netlify.app/docs/getting-started",
   "bugs": {
     "url": "https://github.com/UBF21/Vali-Valid/issues"
   },

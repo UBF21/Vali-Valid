@@ -248,10 +248,12 @@ build their hooks/composables/stores on top of it. See the
 
 ## Documentation
 
-- **Guides** (conceptual, one topic at a time): [English](./docs/guides/en/) ·
-  [Español](./docs/guides/es/)
-- **API reference** (every public export, grouped by area): [English](./docs/api/en/) ·
-  [Español](./docs/api/es/)
+📖 **Live docs site:** [vali-valid-docs.netlify.app/docs/getting-started](https://vali-valid-docs.netlify.app/docs/getting-started)
+
+- **Guides** (conceptual, one topic at a time): [live](https://vali-valid-docs.netlify.app/docs/core/guides/quickstart) ·
+  [English](./docs/guides/en/) · [Español](./docs/guides/es/)
+- **API reference** (every public export, grouped by area): [live](https://vali-valid-docs.netlify.app/docs/core/api/primitives) ·
+  [English](./docs/api/en/) · [Español](./docs/api/es/)
 - **Migrating from v3**: [`MIGRATION.md`](./MIGRATION.md) — v4 is a breaking, schema-first
   rewrite of the old `ValiValid`/`rule()` engine; [`vali-valid/compat`](./MIGRATION.md) is a
   transitional shim for existing v3 code.
