@@ -1,0 +1,189 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  sast:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: javascript-typescript
+      - uses: github/codeql-action/analyze@v3
+
+  # SCA: CVEs conocidos en dependencias de terceros. `npm audit` ya revisa contra el mismo
+  # index que Dependabot — gate duro solo en high/critical (ver dependabot.yml para el
+  # chequeo programado/nightly, que no depende de que haya un push).
+  sca:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20.x"
+          cache: npm
+      - run: npm ci
+      - run: npm audit --audit-level=high
+
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20.x"
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["18.x", "20.x", "22.x"]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  # Job separado de `test`: no necesita matrix (la cobertura no cambia entre versiones de
+  # Node), y los thresholds (lines/functions/statements 95%, branches 90%) ya están en
+  # vitest.config.ts — `--coverage` hace que vitest falle solo si no se cumplen, sin script
+  # de gate adicional.
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20.x"
+          cache: npm
+      - run: npm ci
+      - run: npx vitest run --coverage
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20.x"
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Verificar que los 10 entry points de package.json#exports existen
+        run: |
+          node -e "
+          const fs = require('fs');
+          const path = require('path');
+          const pkg = require('./package.json');
+          let missing = [];
+          for (const [subpath, cond] of Object.entries(pkg.exports)) {
+            for (const kind of ['import', 'require']) {
+              const file = cond[kind] && cond[kind].default;
+              if (!file) continue;
+              if (!fs.existsSync(path.resolve(file))) missing.push(subpath + ' -> ' + file);
+              const types = cond[kind].types;
+              if (types && !fs.existsSync(path.resolve(types))) missing.push(subpath + ' -> ' + types + ' (types)');
+            }
+          }
+          if (missing.length) {
+            console.error('Faltan archivos de build para estos exports:\n' + missing.join('\n'));
+            process.exit(1);
+          }
+          console.log('Los ' + Object.keys(pkg.exports).length + ' exports de package.json resuelven a archivos reales.');
+          "
+      - name: Smoke import — ESM y CJS del entry principal
+        run: |
+          node --input-type=module -e "import('./dist/esm/index.mjs').then(m => { if (typeof m.vv !== 'object') throw new Error('vv no exportado desde ESM'); console.log('ESM OK'); })"
+          node -e "const m = require('./dist/cjs/index.js'); if (typeof m.vv !== 'object') throw new Error('vv no exportado desde CJS'); console.log('CJS OK');"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist
+          retention-days: 7
+
+  pack-verify:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20.x"
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - name: npm pack --dry-run y verificar contenido del tarball
+        run: |
+          FILES=$(npm pack --dry-run --json | node -e "process.stdin.resume();let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{const j=JSON.parse(d);console.log(j[0].files.map(f=>f.path).join('\n'));})")
+          echo "$FILES"
+          for expected in "README.md" "MIGRATION.md" "CHANGELOG.md" "dist/esm/index.mjs" "dist/cjs/index.js" "dist/esm/form.mjs" "dist/esm/compat.mjs" "dist/esm/queryparams.mjs"; do
+            echo "$FILES" | grep -qF "$expected" || { echo "Falta '$expected' en el tarball publicable"; exit 1; }
+          done
+          echo "Tarball contiene todos los archivos esperados."
+
+  # Informativo, no gatea el merge/release — es la métrica de "zero deps" que el README
+  # promete, vale la pena verla en cada PR pero una regresión de tamaño no debe bloquear sola.
+  size:
+    needs: build
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20.x"
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - run: npm run size
+
+  ci-ok:
+    if: always()
+    needs: [secret-scan, sast, sca, typecheck, test, coverage, build, pack-verify]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verificar que ningun job gateado fallo
+        run: |
+          echo '${{ toJSON(needs) }}' | node -e "
+          const data = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+          const failed = Object.entries(data).filter(([, v]) => v.result !== 'success');
+          if (failed.length) {
+            console.error('Jobs fallidos: ' + failed.map(([k]) => k).join(', '));
+            process.exit(1);
+          }
+          console.log('Todos los jobs gateados pasaron.');
+          "
