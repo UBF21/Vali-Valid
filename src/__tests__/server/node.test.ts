@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import * as http from 'node:http';
 import { EventEmitter } from 'node:events';
 import { withValidation } from '../../server/node';
@@ -262,11 +262,21 @@ describe('vali-valid/server/node', () => {
         res.end(JSON.stringify(validated.body));
       })
     );
-    const res = await request(port, { method: 'POST', path: '/', body: { name: 'Alice' } });
-    expect(res.status).toBe(500);
-    // Deliberately generic — the thrown error may carry infra detail (DB host, internal message)
-    // that must not leak to an unauthenticated HTTP caller.
-    expect(res.json).toEqual({ error: 'Internal validation error' });
-    expect(JSON.stringify(res.json)).not.toMatch(/db connection refused/);
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const res = await request(port, { method: 'POST', path: '/', body: { name: 'Alice' } });
+      expect(res.status).toBe(500);
+      // Deliberately generic — the thrown error may carry infra detail (DB host, internal message)
+      // that must not leak to an unauthenticated HTTP caller.
+      expect(res.json).toEqual({ error: 'Internal validation error' });
+      expect(JSON.stringify(res.json)).not.toMatch(/db connection refused/);
+      // ... but it must not vanish entirely either — an operator needs SOMETHING to diagnose the
+      // real failure with (post-review fix, second pass: a prior version of this fix caught the
+      // exception with no logging at all, a silent failure in the opposite direction).
+      expect(consoleError).toHaveBeenCalledTimes(1);
+      expect(consoleError.mock.calls[0].join(' ')).toMatch(/db connection refused/);
+    } finally {
+      consoleError.mockRestore();
+    }
   });
 });

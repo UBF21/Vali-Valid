@@ -141,13 +141,16 @@ export function withValidation(
     let outcome;
     try {
       outcome = await validateSources(sources, { body, query, params: sources.params ? params : undefined, headers });
-    } catch {
-      // Deliberately generic: the thrown error (see core.ts's comment) came from the caller's OWN
-      // async check — it may carry infra detail (a DB host, an internal error message) that must
-      // not leak to an unauthenticated HTTP caller. The real error is still a normal thrown
-      // exception from this async function's perspective, so a process-level `unhandledRejection`/
-      // uncaughtException handler (or an APM) upstream of this adapter still sees and can log it;
-      // this just controls what reaches the HTTP response body.
+    } catch (err) {
+      // Post-review fix (silent-failure-hunter, second pass): catching here consumes the
+      // exception completely — it does NOT propagate to a process-level `unhandledRejection`/
+      // `uncaughtException` handler (a prior version of this comment incorrectly claimed it did).
+      // Without logging it somewhere, an infra failure inside a user's async `.refine()` (see
+      // core.ts) would become invisible to the operator: the client correctly gets a generic
+      // message (the real error may carry infra detail that must not leak to an unauthenticated
+      // caller), but nobody could ever diagnose what actually failed. `console.error` is the
+      // minimum defensible floor for a zero-runtime-deps library that can't impose a logger.
+      console.error('[vali-valid] validateSources() threw during request validation:', err);
       sendJson(res, 500, { error: 'Internal validation error' });
       return;
     }
