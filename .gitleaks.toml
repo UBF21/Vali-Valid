@@ -1,0 +1,12 @@
+title = "vali-valid gitleaks config"
+
+# Extend (not replace) gitleaks' own default ruleset -- we only add allowlist exceptions below,
+# never want to lose detection coverage for anything else.
+[extend]
+useDefault = true
+
+[[allowlist]]
+description = "Known-public jwt.io example token used as a test fixture for validateJWT()'s shape-only regex check -- not a real credential, signed with jwt.io's own publicly-documented demo secret"
+regexes = [
+  '''eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiJ1c2VyIn0\.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c''',
+]
