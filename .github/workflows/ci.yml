@@ -66,11 +66,11 @@ jobs:
       fail-fast: false
       # NOT the same range as package.json's "engines": ">=14.0.0" (that promise is about the
       # published dist — plain compiled JS, no test runner involved — being usable by consumers
-      # on older Node). vitest 5 itself cannot even start on Node 18 (confirmed: `node:util`
-      # lacks `styleText` until ~Node 20) — 18.x belongs in this matrix only once the project
-      # moves to a test runner that still supports it, not by pinning vitest back.
+      # on older Node). vitest 5 itself cannot even start below ~Node 20.12 (confirmed: `node:util`
+      # lacks `styleText` until then) — swapped the un-runnable 18.x for 24.x instead of just
+      # shrinking the matrix, so it still covers 3 majors spanning the supported range.
       matrix:
-        node: ["20.x", "22.x"]
+        node: ["20.x", "22.x", "24.x"]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

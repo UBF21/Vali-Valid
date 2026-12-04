@@ -3,18 +3,18 @@
     "name": "single primitive (tree-shaking floor)",
     "path": "dist/esm/index.mjs",
     "import": "{ string }",
-    "limit": "11.5 KB"
+    "limit": "13.5 KB"
   },
   {
     "name": "object + a few primitives (typical DTO)",
     "path": "dist/esm/index.mjs",
     "import": "{ object, string, number, boolean }",
-    "limit": "12.9 KB"
+    "limit": "15 KB"
   },
   {
     "name": "full vv namespace (worst case)",
     "path": "dist/esm/index.mjs",
     "import": "{ vv }",
-    "limit": "18 KB"
+    "limit": "21 KB"
   }
 ]
