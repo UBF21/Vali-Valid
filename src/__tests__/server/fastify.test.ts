@@ -153,6 +153,8 @@ describe('vali-valid/server/fastify', () => {
       expect(res.statusCode).toBe(500);
       expect(res.json()).toEqual({ error: 'Internal validation error' });
       expect(res.body).not.toMatch(/db connection refused/);
+      expect(consoleError).toHaveBeenCalledTimes(1);
+      expect(consoleError.mock.calls[0].join(' ')).toMatch(/db connection refused/);
     } finally {
       consoleError.mockRestore();
     }

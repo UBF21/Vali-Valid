@@ -149,6 +149,8 @@ describe('vali-valid/server/koa', () => {
       expect(res.status).toBe(500);
       expect(res.body).toEqual({ error: 'Internal validation error' });
       expect(res.text).not.toMatch(/db connection refused/);
+      expect(consoleError).toHaveBeenCalledTimes(1);
+      expect(consoleError.mock.calls[0].join(' ')).toMatch(/db connection refused/);
     } finally {
       consoleError.mockRestore();
     }

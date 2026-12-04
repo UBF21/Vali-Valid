@@ -172,9 +172,11 @@ describe('vali-valid/server/hapi', () => {
       handler: () => ({ unreachable: true }),
     });
     const res = await s.inject({ method: 'POST', url: '/users-flaky', payload: { name: 'Alice' } });
-    consoleError.mockRestore();
     expect(res.statusCode).toBe(500);
     expect(res.result).toEqual({ error: 'Internal validation error' });
     expect(JSON.stringify(res.result)).not.toMatch(/db connection refused/);
+    expect(consoleError).toHaveBeenCalledTimes(1);
+    expect(consoleError.mock.calls[0].join(' ')).toMatch(/db connection refused/);
+    consoleError.mockRestore();
   });
 });
