@@ -5,7 +5,7 @@ title = "vali-valid gitleaks config"
 [extend]
 useDefault = true
 
-[[allowlist]]
+[allowlist]
 description = "Known-public jwt.io example token used as a test fixture for validateJWT()'s shape-only regex check -- not a real credential, signed with jwt.io's own publicly-documented demo secret"
 regexes = [
   '''eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiJ1c2VyIn0\.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c''',
