@@ -1,7 +1,7 @@
 import { Schema } from '../core/schema';
 import { ValiValidError } from '../core/error';
 import { createRootContext } from '../core/context';
-import { INVALID, hasBlockingIssues } from '../core/types';
+import { INVALID, hasBlockingIssues, isAsyncFunction } from '../core/types';
 import type { ParseContext } from '../core/context';
 import type { ParseResult, SafeParseResult, ParseOptions } from '../core/types';
 
@@ -30,7 +30,14 @@ export class CodecSchema<I, O> extends Schema<O, I> {
     private config: { decode: CodecDecodeFn<I, O>; encode: CodecEncodeFn<I, O> },
   ) {
     super();
-    this._hasAsyncFlag = inputSchema._hasAsync || outputSchema._hasAsync;
+    // Post-review fix — same gap as catch.ts/default.ts's factory: `decode`/`encode` are fixed
+    // functions decided at construction, not conditionally-async per call (unlike transform.ts's
+    // documented exception), but `isAsyncFunction` was never applied to them. Without this, an
+    // async `decode`/`encode` makes `_hasAsync` lie (report sync-safe), and `.parse()`/`.encode()`
+    // throw the generic "Async result from a sync parse/encode" error instead of the schema
+    // refusing upfront.
+    this._hasAsyncFlag =
+      inputSchema._hasAsync || outputSchema._hasAsync || isAsyncFunction(config.decode) || isAsyncFunction(config.encode);
   }
 
   // Declared return type stays sync-only (`ParseResult<O>`) while the async branch casts its

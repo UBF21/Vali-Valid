@@ -132,7 +132,19 @@ export function withValidation(
     }
     const query = sources.query ? queryParamsFromSearchParams(new URL(req.url ?? '/', 'http://localhost').searchParams) : undefined;
     const headers = sources.headers ? req.headers : undefined;
-    const outcome = await validateSources(sources, { body, query, params: sources.params ? params : undefined, headers });
+    // Post-review fix (silent-failure-hunter): unlike Express/Fastify/Koa/Hapi, the raw `http`
+    // module has no framework-level net to catch a rejected promise from `validateSources()` (an
+    // async check that threw for an infrastructure reason, see core.ts) — without this try/catch
+    // that rejection was an unhandled promise rejection: the client connection hangs with no
+    // response ever sent, and depending on Node's `--unhandled-rejections` setting this can crash
+    // the whole process.
+    let outcome;
+    try {
+      outcome = await validateSources(sources, { body, query, params: sources.params ? params : undefined, headers });
+    } catch (err) {
+      sendJson(res, 500, { error: err instanceof Error ? err.message : 'Internal validation error' });
+      return;
+    }
     if (!outcome.success) {
       sendValidationFailure(res, outcome, options);
       return;

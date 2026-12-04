@@ -249,4 +249,21 @@ describe('vali-valid/server/node', () => {
     expect(headersTouched).toBe(false);
     expect(JSON.parse(sent)).toEqual({ name: 'Alice' });
   });
+
+  it('an async refine that throws responds 500 instead of hanging the connection (no framework net on raw http)', async () => {
+    const flaky = object({
+      name: string().refine(async () => {
+        throw new Error('db connection refused');
+      }, 'unused'),
+    });
+    const port = await listen(
+      withValidation({ body: flaky }, (req, res, validated) => {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(validated.body));
+      })
+    );
+    const res = await request(port, { method: 'POST', path: '/', body: { name: 'Alice' } });
+    expect(res.status).toBe(500);
+    expect(res.json.error).toMatch(/db connection refused/);
+  });
 });

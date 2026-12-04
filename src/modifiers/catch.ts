@@ -1,4 +1,4 @@
-import { valid, hasBlockingIssues } from '../core/types';
+import { valid, hasBlockingIssues, isAsyncFunction } from '../core/types';
 import { createRootContext } from '../core/context';
 import type { ParseContext } from '../core/context';
 import type { ParseResult } from '../core/types';
@@ -12,7 +12,12 @@ export function createCatchSchema(SchemaClass: typeof SchemaBase) {
   return class CatchSchema<S extends SchemaBase<any, any>> extends (SchemaClass as any) {
     constructor(public inner: S, public fallback: S['_output'] | (() => S['_output'])) {
       super();
-      (this as any)._hasAsyncFlag = inner._hasAsync;
+      // Post-review fix — same gap already fixed in default.ts:28 for `.default()`'s factory,
+      // missed here: an async `fallback` factory makes `resolveFallback()` return a Promise, but
+      // `_hasAsyncFlag` never accounted for it (only `inner._hasAsync`). A sync `.parse()` on a
+      // schema whose inner validation actually fails — the one case `.catch()` exists for — would
+      // throw "Async result from a sync parse" instead of gracefully using the fallback.
+      (this as any)._hasAsyncFlag = inner._hasAsync || isAsyncFunction(fallback);
     }
     // See post-ship audit fix 2 — must run `.refine()`/`.superRefine()`/`.check()` added to THIS
     // wrapper. Checks run against the FINAL value (fallback included, same reasoning as

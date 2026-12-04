@@ -78,4 +78,15 @@ describe('validateSources()', () => {
     expect(outcome.success).toBe(true);
     if (outcome.success) expect(outcome.data).toEqual({ body: { name: 'Alice' } });
   });
+
+  it('an async refine that THROWS (infrastructure error, not an invalid-data result) rejects with context instead of an unhandled/bare rejection', async () => {
+    const flaky = object({
+      name: string().refine(async () => {
+        throw new Error('db connection refused');
+      }, 'unused'),
+    });
+    await expect(validateSources({ body: flaky }, { body: { name: 'Alice' } })).rejects.toThrow(
+      /An async check threw while validating request sources: db connection refused/
+    );
+  });
 });

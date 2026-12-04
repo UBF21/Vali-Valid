@@ -72,13 +72,32 @@ export async function validateSources(sources: ValidationSources, raw: RawSource
   // here keeps "explicitly undefined" behaviorally identical to "omitted", instead of crashing on
   // `undefined.safeParseAsync`.
   const keys = (Object.keys(sources) as Array<keyof ValidationSources>).filter((key) => sources[key] != null);
-  const settled = await Promise.all(
-    keys.map(async (key) => {
-      const schema = sources[key] as AnySchema;
-      const result = await schema.safeParseAsync(raw[key]);
-      return { key, result };
-    })
-  );
+  // Post-review fix (silent-failure-hunter): `safeParseAsync()` is documented to never throw on
+  // a validation FAILURE, but an async `.refine()`/`.superRefine()` check doing real I/O (a DB
+  // lookup, an external API call) can legitimately throw/reject for an infrastructure reason
+  // unrelated to the data's validity — that exception is deliberately NOT swallowed into a generic
+  // invalid result (it would hide a real outage behind a misleading "validation failed" message).
+  // Previously nothing here caught that rejection at all: it propagated out of `validateSources()`
+  // with zero context about which source/schema threw, and in the raw Node adapter (no framework
+  // error-handling net) that became an unhandled rejection — the request hangs with no response
+  // ever sent. Catching here and rethrowing with context lets every adapter's own error path
+  // (Express/Fastify/Koa/Hapi's framework-level handler, or the Node adapter's explicit catch)
+  // see a clear, attributable error instead of a bare rejection.
+  let settled: Array<{ key: keyof ValidationSources; result: Awaited<ReturnType<AnySchema['safeParseAsync']>> }>;
+  try {
+    settled = await Promise.all(
+      keys.map(async (key) => {
+        const schema = sources[key] as AnySchema;
+        const result = await schema.safeParseAsync(raw[key]);
+        return { key, result };
+      })
+    );
+  } catch (e) {
+    const cause = e instanceof Error ? e : new Error(String(e));
+    const wrapped = new Error(`[vali-valid] An async check threw while validating request sources: ${cause.message}`);
+    (wrapped as Error & { cause?: unknown }).cause = cause;
+    throw wrapped;
+  }
 
   const data: Record<string, unknown> = {};
   const errors: Record<string, Record<string, string[]>> = {};
