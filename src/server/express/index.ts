@@ -22,8 +22,10 @@ export interface ExpressLikeResponse {
   set?(field: string, value: string): unknown;
 }
 
+/** Structural Express `next` callback — same zero-dependency reasoning as `ExpressLikeRequest`. */
 export type NextFunction = (err?: unknown) => void;
 
+/** Options accepted by `validate()`'s returned middleware. */
 export interface ValidateOptions {
   /** Wraps the 400 error body in an RFC 7807 Problem Details envelope (`{ type, title, status,
    * detail, errors }`, `Content-Type: application/problem+json`) instead of the plain `{ errors }`
@@ -55,7 +57,20 @@ export function validate(sources: ValidationSources, options?: ValidateOptions) 
     if (sources.query) raw.query = req.query;
     if (sources.params) raw.params = req.params;
     if (sources.headers) raw.headers = req.headers;
-    const outcome = await validateSources(sources, raw);
+    // Post-review fix (silent-failure-hunter): Express 4.x (still the dominant major in
+    // production) does NOT auto-forward an async middleware's rejection to `next(err)` — that
+    // only became native in Express 5. Without this try/catch, an async `.refine()` that throws
+    // for an infrastructure reason (see core.ts) would be an unhandled rejection on Express <5:
+    // the request hangs with no response ever sent, same defect already fixed for the raw Node
+    // adapter. `next(err)` is the idiomatic Express way to hand an error to its own error
+    // middleware, and works correctly on every Express major.
+    let outcome;
+    try {
+      outcome = await validateSources(sources, raw);
+    } catch (err) {
+      next(err);
+      return;
+    }
     if (!outcome.success) {
       if (options?.problemDetails) {
         res.set?.('Content-Type', PROBLEM_DETAILS_CONTENT_TYPE);

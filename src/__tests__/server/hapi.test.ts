@@ -147,4 +147,30 @@ describe('vali-valid/server/hapi', () => {
       warnings: { body: { password: ['Weak (no uppercase)'] } },
     });
   });
+
+  it('an async refine that throws resolves to a 500 instead of hanging (Hapi catches a rejected lifecycle method natively, confirms it actually catches the rejection)', async () => {
+    const s = Hapi.server();
+    server = s;
+    s.route({
+      method: 'POST',
+      path: '/users-flaky',
+      options: {
+        pre: [
+          {
+            method: validate({
+              body: object({
+                name: string().refine(async () => {
+                  throw new Error('db connection refused');
+                }, 'unused'),
+              }),
+            }),
+            assign: 'validated',
+          },
+        ],
+      },
+      handler: () => ({ unreachable: true }),
+    });
+    const res = await s.inject({ method: 'POST', url: '/users-flaky', payload: { name: 'Alice' } });
+    expect(res.statusCode).toBe(500);
+  });
 });

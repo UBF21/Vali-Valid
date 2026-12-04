@@ -23,6 +23,19 @@ function buildApp() {
   router.get('/users/:id', validate({ params: object({ id: string().minLength(5) }) }), (ctx) => {
     ctx.body = (ctx.state as any).validated.params;
   });
+  router.post(
+    '/users-flaky',
+    validate({
+      body: object({
+        name: string().refine(async () => {
+          throw new Error('db connection refused');
+        }, 'unused'),
+      }),
+    }),
+    (ctx) => {
+      ctx.body = { unreachable: true };
+    }
+  );
 
   app.use(router.routes());
   return app.callback();
@@ -127,5 +140,10 @@ describe('vali-valid/server/koa', () => {
     const res = await request(app.callback()).post('/users').send({ password: 'longenough' });
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ data: { password: 'longenough' }, warnings: { body: { password: ['Weak (no uppercase)'] } } });
+  });
+
+  it('an async refine that throws resolves to a 500 instead of hanging (Koa composes async middleware with its own try/catch, confirms it actually catches the rejection)', async () => {
+    const res = await request(buildApp()).post('/users-flaky').send({ name: 'Alice' });
+    expect(res.status).toBe(500);
   });
 });

@@ -46,6 +46,19 @@ function buildApp() {
     validate({ body: object({ password: string().refine((v) => /[A-Z]/.test(v), 'Weak (no uppercase)', { severity: 'warning' }) }) }),
     (req, res) => res.json({ data: (req as any).validated.body, warnings: (req as any).validatedWarnings })
   );
+  app.post(
+    '/users-flaky',
+    validate({
+      body: object({
+        name: string().refine(async () => {
+          throw new Error('db connection refused');
+        }, 'unused'),
+      }),
+    }),
+    (_req, res) => res.json({ unreachable: true })
+  );
+  // No custom error middleware registered on purpose — this exercises Express's own DEFAULT
+  // error handler (triggered by `next(err)`), not a handler this library controls.
   return app;
 }
 
@@ -123,5 +136,10 @@ describe('vali-valid/server/express', () => {
     const res = await request(buildApp()).post('/users-warning').send({ password: 'longenough' });
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ data: { password: 'longenough' }, warnings: { body: { password: ['Weak (no uppercase)'] } } });
+  });
+
+  it('an async refine that throws reaches next(err) instead of hanging the request (Express <5 has no automatic rejection forwarding)', async () => {
+    const res = await request(buildApp()).post('/users-flaky').send({ name: 'Alice' });
+    expect(res.status).toBe(500);
   });
 });

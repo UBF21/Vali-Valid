@@ -25,6 +25,19 @@ function buildApp() {
       reply.send((req as any).validated.query);
     }
   );
+  app.post(
+    '/users-flaky',
+    {
+      preHandler: validate({
+        body: object({
+          name: string().refine(async () => {
+            throw new Error('db connection refused');
+          }, 'unused'),
+        }),
+      }),
+    },
+    (_req, reply) => reply.send({ unreachable: true })
+  );
   return app;
 }
 
@@ -130,5 +143,11 @@ describe('vali-valid/server/fastify', () => {
     const res = await app.inject({ method: 'POST', url: '/users', payload: { password: 'longenough' } });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({ data: { password: 'longenough' }, warnings: { body: { password: ['Weak (no uppercase)'] } } });
+  });
+
+  it('an async refine that throws resolves to a 500 instead of hanging (Fastify is async-native, confirms it actually catches the rejection)', async () => {
+    const app = buildApp();
+    const res = await app.inject({ method: 'POST', url: '/users-flaky', payload: { name: 'Alice' } });
+    expect(res.statusCode).toBe(500);
   });
 });
