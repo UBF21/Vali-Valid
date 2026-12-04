@@ -26,6 +26,7 @@ export class FunctionSchema extends Schema<Function> {
   }
 }
 
+/** Creates a schema validating that the input is a function (see `FunctionSchema` for scope). */
 export function functionSchema(): FunctionSchema {
   return new FunctionSchema();
 }

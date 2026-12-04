@@ -24,6 +24,7 @@ export function createOptionalSchema(SchemaClass: typeof SchemaBase) {
   };
 }
 
+/** Instance type produced by `createOptionalSchema()` — internal plumbing, see the sibling `*Type` export below for the public-facing type. */
 export type OptionalSchema<S extends SchemaBase<any, any>> = InstanceType<ReturnType<typeof createOptionalSchema>>;
 
 /** External type of what optional() returns — decoupled from the factory class's own generics. */

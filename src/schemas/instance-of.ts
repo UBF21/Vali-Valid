@@ -25,6 +25,7 @@ export class InstanceOfSchema<T> extends Schema<T> {
   }
 }
 
+/** Creates a schema validating that the input is an `instanceof cls`. */
 export function instanceOf<T>(cls: Class<T>): InstanceOfSchema<T> {
   return new InstanceOfSchema(cls);
 }

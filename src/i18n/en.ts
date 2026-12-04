@@ -1,3 +1,4 @@
+/** Built-in English (`en`) error message dictionary — key is the validator's error code, value is a literal string or a function receiving the issue's `params`. Use `setLocale('en')`/`addLocale()` to register a custom one with this same shape. */
 export const en: Record<string, string | ((...args: any[]) => string)> = {
     // String
     required: 'Required field.',

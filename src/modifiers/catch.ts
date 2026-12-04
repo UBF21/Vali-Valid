@@ -76,6 +76,7 @@ export function createCatchSchema(SchemaClass: typeof SchemaBase) {
   };
 }
 
+/** Instance type produced by `createCatchSchema()` — internal plumbing, see `CatchSchemaType` below for the public-facing type. */
 export type CatchSchema<S extends SchemaBase<any, any>> = InstanceType<ReturnType<typeof createCatchSchema>>;
 
 /** External type of what catch() returns — neither input nor output type changes. */

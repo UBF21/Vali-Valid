@@ -141,8 +141,14 @@ export function withValidation(
     let outcome;
     try {
       outcome = await validateSources(sources, { body, query, params: sources.params ? params : undefined, headers });
-    } catch (err) {
-      sendJson(res, 500, { error: err instanceof Error ? err.message : 'Internal validation error' });
+    } catch {
+      // Deliberately generic: the thrown error (see core.ts's comment) came from the caller's OWN
+      // async check — it may carry infra detail (a DB host, an internal error message) that must
+      // not leak to an unauthenticated HTTP caller. The real error is still a normal thrown
+      // exception from this async function's perspective, so a process-level `unhandledRejection`/
+      // uncaughtException handler (or an APM) upstream of this adapter still sees and can log it;
+      // this just controls what reaches the HTTP response body.
+      sendJson(res, 500, { error: 'Internal validation error' });
       return;
     }
     if (!outcome.success) {

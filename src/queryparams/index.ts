@@ -20,7 +20,9 @@ export type RawQuery = Record<string, RawQueryValue>;
  *   value for a scalar param should be a hard validation error instead of silently picked. */
 export type RepeatedKeyStrategy = 'last' | 'first' | 'all';
 
+/** Options accepted by `queryParams()`/`queryParamsFromSearchParams()`. */
 export interface QueryParamsOptions {
+  /** See `RepeatedKeyStrategy`'s doc — defaults to `'last'`. */
   repeatedKeyStrategy?: RepeatedKeyStrategy;
 }
 

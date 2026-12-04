@@ -18,6 +18,7 @@ export class SymbolSchema extends Schema<symbol> {
   }
 }
 
+/** Creates a schema validating a `symbol` value. */
 export function symbol(): SymbolSchema {
   return new SymbolSchema();
 }

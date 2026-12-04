@@ -16,6 +16,7 @@ export class LiteralSchema<T extends string | number | boolean> extends Schema<T
   }
 }
 
+/** Creates a schema validating that the input is exactly `value` (`===`). */
 export function literal<T extends string | number | boolean>(value: T): LiteralSchema<T> {
   return new LiteralSchema(value);
 }

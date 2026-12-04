@@ -83,6 +83,17 @@ export class LazySchema<S extends Schema<any, any>> extends Schema<S['_output'],
   }
 }
 
+/**
+ * Creates a schema that defers resolving its inner schema until parse time — the only way to
+ * express a recursive schema (`getter` can reference the very `const` it's assigned to, since by
+ * the time `getter()` actually runs, that binding is initialized).
+ *
+ * @example
+ * ```ts
+ * type Tree = { value: number; children: Tree[] };
+ * const tree: vv.Schema<Tree> = vv.object({ value: vv.number(), children: vv.array(vv.lazy(() => tree)) });
+ * ```
+ */
 export function lazy<S extends Schema<any, any>>(getter: () => S): LazySchema<S> {
   return new LazySchema(getter);
 }

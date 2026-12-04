@@ -11,6 +11,7 @@ export class NeverSchema extends Schema<never> {
   }
 }
 
+/** Creates a schema that rejects every input, including `undefined`. */
 export function never(): NeverSchema {
   return new NeverSchema();
 }

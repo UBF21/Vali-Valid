@@ -34,6 +34,7 @@ export class PromiseSchema<T> extends Schema<Promise<T>> {
   }
 }
 
+/** Creates a schema validating that the input is a `Promise` (structural check only — does not await or validate the resolved value; see `PromiseSchema`). */
 export function promise<T>(inner: Schema<T, any>): PromiseSchema<T> {
   return new PromiseSchema(inner);
 }

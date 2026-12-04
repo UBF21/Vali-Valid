@@ -107,6 +107,7 @@ export class RecordSchema<K extends Schema<string, any>, V extends AnySchema> ex
   }
 }
 
+/** Creates a schema validating a plain object whose every key/value pair matches `keySchema`/`valueSchema`. */
 export function record<K extends Schema<string, any>, V extends AnySchema>(keySchema: K, valueSchema: V): RecordSchema<K, V> {
   return new RecordSchema(keySchema, valueSchema);
 }

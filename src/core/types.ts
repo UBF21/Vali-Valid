@@ -27,23 +27,37 @@ export function hasBlockingIssues(issues: Issue[]): boolean {
   return issues.some((i) => (i.severity ?? 'error') === 'error');
 }
 
+/** Internal structural result every `Schema._parse()` returns (or resolves to, if async) — not
+ * the public return type of `.parse()`/`.safeParse()`, see `SafeParseResult` for that. `'invalid'`
+ * carries no value: the actual `Issue[]` lives on the `ParseContext` threaded through the call,
+ * not on this result. */
 export type ParseResult<T> =
   | { status: 'valid'; value: T }
   | { status: 'invalid' };
 
+/** Wraps `value` as a successful `ParseResult` — the one place every schema's `_parse()` builds a
+ * `'valid'` result, so the shape only needs to change in one place. */
 export function valid<T>(value: T): ParseResult<T> {
   return { status: 'valid', value };
 }
 
+/** Shared singleton for a failing `ParseResult` — safe to reuse since it carries no value, unlike
+ * `valid()`'s result which must be constructed fresh per call. */
 export const INVALID: ParseResult<never> = { status: 'invalid' };
 
 /** Sentinel returned by a `transform` callback to signal abort-without-value. */
 export const ABORT = Symbol('vali-valid.ABORT');
 
+/** Public, discriminated result returned by `.safeParse()`/`.safeParseAsync()` — never throws,
+ * check `success` to narrow. `warnings` (present only when at least one `'warning'`/`'info'`
+ * severity issue was collected) rides along on the success branch since those issues never flip
+ * `success` to `false`; see `Severity`. */
 export type SafeParseResult<T> =
   | { success: true; data: T; warnings?: Issue[] }
   | { success: false; error: import('./error').ValiValidError };
 
+/** Per-call overrides accepted by `.safeParse()`/`.safeParseAsync()` (and threaded through
+ * `createRootContext()` to every nested schema in the same parse call). */
 export interface ParseOptions {
   /** `'all'` (default) collects every failing check; `'firstError'` stops at the first one per schema. */
   criteriaMode?: 'all' | 'firstError';

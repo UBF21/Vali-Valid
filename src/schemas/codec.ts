@@ -134,6 +134,7 @@ export class CodecSchema<I, O> extends Schema<O, I> {
   }
 }
 
+/** Creates a bidirectional `CodecSchema` — see `CodecSchema`'s class doc for the full decode/encode semantics. */
 export function codec<I, O>(
   inputSchema: Schema<I, any>,
   outputSchema: Schema<O, any>,

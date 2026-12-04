@@ -54,6 +54,7 @@ export function createTransformSchema(SchemaClass: typeof SchemaBase) {
   };
 }
 
+/** Instance type produced by `createTransformSchema()` — internal plumbing, see the sibling `*Type` export below for the public-facing type. */
 export type TransformSchema<S extends SchemaBase<any, any>, O> = InstanceType<ReturnType<typeof createTransformSchema>>;
 
 /** External type of what transform() returns — output becomes U, input stays the source's input. */

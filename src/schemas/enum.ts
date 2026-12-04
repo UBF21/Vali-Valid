@@ -18,6 +18,7 @@ export class EnumSchema<T extends readonly string[]> extends Schema<T[number]> {
   }
 }
 
+/** Creates a schema validating that the input is one of the given string literals. */
 export function enumSchema<T extends readonly string[]>(values: T): EnumSchema<T> {
   return new EnumSchema(values);
 }

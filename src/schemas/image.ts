@@ -66,6 +66,7 @@ export class ImageSchema extends FileSchema {
   }
 }
 
+/** Creates a schema validating an image file (extends `file()` with dimension/aspect-ratio checks via zero-dep binary header parsing). */
 export function image(): ImageSchema {
   return new ImageSchema();
 }

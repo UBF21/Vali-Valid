@@ -18,6 +18,7 @@ export class VoidSchema extends Schema<void> {
   }
 }
 
+/** Creates a schema validating `undefined` (TypeScript's `void` position). */
 export function voidSchema(): VoidSchema {
   return new VoidSchema();
 }

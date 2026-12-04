@@ -4,6 +4,8 @@ import { pt } from './pt';
 import { fr } from './fr';
 import { de } from './de';
 
+/** One of the 5 built-in locales — see `setLocale()`/`getLocale()`. A custom locale registered via
+ * `addLocale()` is identified by its own string key, not this type (widen as needed at the call site). */
 export type Locale = 'en' | 'es' | 'pt' | 'fr' | 'de';
 
 let _locale: Locale = 'en';

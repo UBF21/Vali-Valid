@@ -264,6 +264,9 @@ describe('vali-valid/server/node', () => {
     );
     const res = await request(port, { method: 'POST', path: '/', body: { name: 'Alice' } });
     expect(res.status).toBe(500);
-    expect(res.json.error).toMatch(/db connection refused/);
+    // Deliberately generic — the thrown error may carry infra detail (DB host, internal message)
+    // that must not leak to an unauthenticated HTTP caller.
+    expect(res.json).toEqual({ error: 'Internal validation error' });
+    expect(JSON.stringify(res.json)).not.toMatch(/db connection refused/);
   });
 });

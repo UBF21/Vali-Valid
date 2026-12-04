@@ -5,9 +5,10 @@ import type { ParseResult } from '../core/types';
 import { validateDateAfter, validateDateBefore } from '../validators/date';
 import { getDisplayNameResolver } from '../i18n/index';
 
-// `unknown` (not `any`) in the Output position — `Schema<any, any>` breaks structural
-// assignability for every concrete schema subclass due to variance in the base class's
-// generic `this`-returning methods (e.g. `readonly()`); `unknown` avoids that footgun.
+/** The per-field schema map every `object()` call takes. `unknown` (not `any`) in the Output
+ * position — `Schema<any, any>` breaks structural assignability for every concrete schema
+ * subclass due to variance in the base class's generic `this`-returning methods (e.g.
+ * `readonly()`); `unknown` avoids that footgun. */
 export type Shape = Record<string, Schema<unknown, any>>;
 type OptionalKeys<S extends Shape> = { [K in keyof S]: undefined extends S[K]['_input'] ? K : never }[keyof S];
 type RequiredKeys<S extends Shape> = { [K in keyof S]: undefined extends S[K]['_input'] ? never : K }[keyof S];
@@ -32,10 +33,10 @@ interface ObjectParseState {
   priorParent: unknown;
 }
 
-// Keys that would otherwise let attacker-controlled input set the returned object's own
-// prototype via bracket assignment (`output[k] = ...`) — dropped silently, same treatment
-// as a 'strip'-mode unknown key. Exported so other modules doing their own unguarded key
-// lookups (e.g. discriminated-union.ts) reuse the same set instead of redefining it.
+/** Keys that would otherwise let attacker-controlled input set the returned object's own
+ * prototype via bracket assignment (`output[k] = ...`) — dropped silently, same treatment
+ * as a 'strip'-mode unknown key. Exported so other modules doing their own unguarded key
+ * lookups (e.g. discriminated-union.ts) reuse the same set instead of redefining it. */
 export const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 /**
@@ -389,6 +390,16 @@ export class ObjectSchema<S extends Shape> extends Schema<InferShapeOutput<S>> {
   }
 }
 
+/**
+ * Creates a schema validating a plain object against `shape` — see `ObjectSchema`'s class doc
+ * for the full `strip`/`strict`/`passthrough`/`catchall` unknown-key semantics.
+ *
+ * @example
+ * ```ts
+ * const User = vv.object({ name: vv.string(), age: vv.number().int() });
+ * User.parse({ name: 'Alice', age: 30 });
+ * ```
+ */
 export function object<S extends Shape>(shape: S): ObjectSchema<S> {
   return new ObjectSchema(shape);
 }

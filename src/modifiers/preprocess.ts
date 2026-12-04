@@ -43,6 +43,15 @@ export class PreprocessSchema<O> extends Schema<O, unknown> {
   }
 }
 
+/**
+ * Creates a schema that runs `fn(input)` BEFORE handing the result to `schema` — use to normalize
+ * raw input (trim a string, `JSON.parse` a body) ahead of validation. `fn` may be `async`.
+ *
+ * @example
+ * ```ts
+ * const trimmed = vv.preprocess((v) => typeof v === 'string' ? v.trim() : v, vv.string().min(1));
+ * ```
+ */
 export function preprocess<O>(fn: (input: unknown) => unknown, schema: Schema<O, any>): PreprocessSchema<O> {
   return new PreprocessSchema(fn, schema);
 }

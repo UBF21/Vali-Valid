@@ -21,6 +21,7 @@ export class BooleanSchema extends Schema<boolean> {
   }
 }
 
+/** Creates a schema validating a `boolean` value. */
 export function boolean(): BooleanSchema {
   return new BooleanSchema();
 }

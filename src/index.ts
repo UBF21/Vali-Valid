@@ -72,6 +72,24 @@ import * as i18nMod from './i18n/index';
 import * as timezoneMod from './core/timezone';
 import type { Schema } from './core/schema';
 
+/**
+ * The primary entry point: a namespace object exposing every schema factory, plus the i18n/
+ * timezone/coercion/JSON-Schema helpers — the idiomatic way to use this library.
+ *
+ * @example
+ * ```ts
+ * import { vv } from 'vali-valid';
+ *
+ * const User = vv.object({ name: vv.string(), age: vv.number().int().positive() });
+ * const result = User.safeParse({ name: 'Alice', age: 30 });
+ * ```
+ *
+ * Also available as individually-named exports from this same module (`import { string, object }
+ * from 'vali-valid'`) for consumers who prefer tree-shaken named imports over the namespace —
+ * both forms call the exact same underlying functions. Type-level helpers (`vv.infer<T>`,
+ * `vv.output<T>`, `vv.input<T>`) live on the `vv` namespace declared further below, merged with
+ * this value via TypeScript's namespace/value merging.
+ */
 export const vv = {
   string: stringMod.string,
   number: numberMod.number,

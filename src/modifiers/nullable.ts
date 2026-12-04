@@ -21,6 +21,7 @@ export function createNullableSchema(SchemaClass: typeof SchemaBase) {
   };
 }
 
+/** Instance type produced by `createNullableSchema()` — internal plumbing, see the sibling `*Type` export below for the public-facing type. */
 export type NullableSchema<S extends SchemaBase<any, any>> = InstanceType<ReturnType<typeof createNullableSchema>>;
 
 /** External type of what nullable() returns — decoupled from the factory class's own generics. */

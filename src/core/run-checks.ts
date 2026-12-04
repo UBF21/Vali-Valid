@@ -45,6 +45,11 @@ export function runChecks(checks: Check[], value: unknown, ctx: ParseContext): b
   return allOk;
 }
 
+/** Async counterpart to `runChecks()` — same semantics, but `await`s each check SEQUENTIALLY
+ * (not `Promise.all`) to honor `criteriaMode: 'firstError'`'s short-circuit and keep issue order
+ * deterministic. A check that throws (not just returns `false`) propagates as a rejected
+ * `Promise` — deliberately NOT caught here, see `src/server/core.ts`'s `validateSources()` for
+ * why that distinction (a real exception vs. a reported invalid) matters to callers. */
 export async function runChecksAsync(checks: Check[], value: unknown, ctx: ParseContext): Promise<boolean> {
   let allOk = true;
   for (const check of checks) {

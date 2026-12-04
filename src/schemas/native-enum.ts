@@ -31,6 +31,7 @@ export class NativeEnumSchema<T extends Record<string, string | number>> extends
   }
 }
 
+/** Creates a schema validating that the input is one of the values of a TypeScript `enum`/plain object. */
 export function nativeEnum<T extends Record<string, string | number>>(enumObj: T): NativeEnumSchema<T> {
   return new NativeEnumSchema(enumObj);
 }

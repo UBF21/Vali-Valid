@@ -23,6 +23,7 @@ export interface FastifyLikeReply {
   header?(key: string, value: string): FastifyLikeReply;
 }
 
+/** Options accepted by `validate()`'s returned middleware. */
 export interface ValidateOptions {
   /** Wraps the 400 error body in an RFC 7807 Problem Details envelope (`{ type, title, status,
    * detail, errors }`, `Content-Type: application/problem+json`) instead of the plain `{ errors }`

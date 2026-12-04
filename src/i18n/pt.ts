@@ -1,3 +1,4 @@
+/** Built-in Portuguese (`pt`) error message dictionary — key is the validator's error code, value is a literal string or a function receiving the issue's `params`. Use `setLocale('pt')`/`addLocale()` to register a custom one with this same shape. */
 export const pt: Record<string, string | ((...args: any[]) => string)> = {
     // String
     required: 'Este campo é obrigatório.',

@@ -1,3 +1,4 @@
+/** Built-in Spanish (`es`) error message dictionary — key is the validator's error code, value is a literal string or a function receiving the issue's `params`. Use `setLocale('es')`/`addLocale()` to register a custom one with this same shape. */
 export const es: Record<string, string | ((...args: any[]) => string)> = {
     // String
     required: 'Campo obligatorio.',

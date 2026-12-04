@@ -99,6 +99,7 @@ export class MapSchema<K extends AnySchema, V extends AnySchema> extends Schema<
   }
 }
 
+/** Creates a schema validating a `Map` whose every key/value pair matches `keySchema`/`valueSchema`. */
 export function mapSchema<K extends AnySchema, V extends AnySchema>(keySchema: K, valueSchema: V): MapSchema<K, V> {
   return new MapSchema(keySchema, valueSchema);
 }

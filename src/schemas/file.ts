@@ -54,6 +54,7 @@ export class FileSchema extends Schema<FileLike> {
   }
 }
 
+/** Creates a schema validating a `FileLike` (browser `File`/Blob-shaped object with `name`/`size`/`type`). */
 export function file(): FileSchema {
   return new FileSchema();
 }

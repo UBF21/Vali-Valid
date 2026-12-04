@@ -89,6 +89,17 @@ export class TupleSchema<Items extends readonly AnySchema[]> extends Schema<Infe
   }
 }
 
+/**
+ * Creates a schema validating a fixed-length, positionally-typed array — each element of `items`
+ * validates the value at that same index. Pass `rest` to additionally allow (and validate) any
+ * number of trailing elements beyond `items.length`.
+ *
+ * @example
+ * ```ts
+ * const point = vv.tuple([vv.number(), vv.number()]); // [number, number]
+ * const scores = vv.tuple([vv.string()], vv.number()); // [string, ...number[]]
+ * ```
+ */
 export function tuple<Items extends readonly AnySchema[]>(items: Items, rest?: AnySchema): TupleSchema<Items> {
   return new TupleSchema(items, rest);
 }

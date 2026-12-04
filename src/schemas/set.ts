@@ -78,6 +78,7 @@ export class SetSchema<T extends AnySchema> extends Schema<Set<T['_output']>> {
   }
 }
 
+/** Creates a schema validating a `Set` whose every element matches `item`. */
 export function setSchema<T extends AnySchema>(item: T): SetSchema<T> {
   return new SetSchema(item);
 }

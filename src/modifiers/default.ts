@@ -49,6 +49,7 @@ export function createDefaultSchema(SchemaClass: typeof SchemaBase) {
   };
 }
 
+/** Instance type produced by `createDefaultSchema()` — internal plumbing, see `DefaultSchemaType` below for the public-facing type. */
 export type DefaultSchema<S extends SchemaBase<any, any>> = InstanceType<ReturnType<typeof createDefaultSchema>>;
 
 /** External type of what default() returns — output stays required, input becomes optional. */

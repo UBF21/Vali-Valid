@@ -69,6 +69,7 @@ export class NumberSchema extends Schema<number> {
   // .check() (registry escape hatch) moved to the Schema base class — see post-ship audit fix 5.
 }
 
+/** Creates a schema validating a `number` (`NaN` rejected at the type-check stage — see `NumberSchema`). */
 export function number(): NumberSchema {
   return new NumberSchema();
 }

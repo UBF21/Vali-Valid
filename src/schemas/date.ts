@@ -84,6 +84,7 @@ export class DateSchema extends Schema<Date> {
   }
 }
 
+/** Creates a schema validating a `Date` instance (see `.dateFormat()`/`.coerce` for parsing from a string). */
 export function date(): DateSchema {
   return new DateSchema();
 }

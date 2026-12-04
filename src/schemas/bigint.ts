@@ -22,6 +22,7 @@ export class BigIntSchema extends Schema<bigint> {
   }
 }
 
+/** Creates a schema validating a `bigint` value. */
 export function bigint(): BigIntSchema {
   return new BigIntSchema();
 }

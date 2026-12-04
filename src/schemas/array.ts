@@ -157,7 +157,18 @@ export type ArraySchema<T extends AnySchema> = SchemaBase<T['_output'][], T['_ou
   length(n: number, msg?: string): ArraySchema<T>;
 };
 
-// Standalone factory — `array(item)` is just `item.array()`.
+/**
+ * Creates a schema validating an array whose every element matches `item`.
+ *
+ * Standalone factory — `array(item)` is just `item.array()`; both forms exist so chains read
+ * either as `vv.array(vv.string())` or `vv.string().array()`.
+ *
+ * @example
+ * ```ts
+ * const tags = vv.array(vv.string()); // string[]
+ * tags.parse(['a', 'b']); // ['a', 'b']
+ * ```
+ */
 export function array<T extends AnySchema>(item: T): ArraySchema<T> {
   return (item as unknown as { array(): ArraySchema<T> }).array();
 }

@@ -35,6 +35,7 @@ export function createPipeSchema(SchemaClass: typeof SchemaBase) {
   };
 }
 
+/** Instance type produced by `createPipeSchema()` — internal plumbing, see the sibling `*Type` export below for the public-facing type. */
 export type PipeSchema<S extends SchemaBase<any, any>, T extends SchemaBase<any, any>> = InstanceType<ReturnType<typeof createPipeSchema>>;
 
 /** External type of what pipe() returns — output becomes the target's output, input stays the source's input. */
