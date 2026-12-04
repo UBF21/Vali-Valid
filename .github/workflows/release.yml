@@ -10,6 +10,11 @@ on:
 
 permissions:
   contents: read
+  # Reusable workflow calls are permission-checked BEFORE any job is scheduled -- the caller
+  # must grant at least what every called job needs, or the whole run fails with zero jobs
+  # (startup_failure, confirmed empirically). ci.yml's `sast` job needs security-events: write
+  # to upload CodeQL results.
+  security-events: write
 
 jobs:
   # Reusa el CI completo (secret-scan/sast/sca/typecheck/test/coverage/build/pack-verify) contra
