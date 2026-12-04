@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import Hapi from '@hapi/hapi';
 import { validate } from '../../server/hapi';
 import { object } from '../../schemas/object';
@@ -148,7 +148,8 @@ describe('vali-valid/server/hapi', () => {
     });
   });
 
-  it('an async refine that throws resolves to a 500 instead of hanging (Hapi catches a rejected lifecycle method natively, confirms it actually catches the rejection)', async () => {
+  it('an async refine that throws responds 500 with a sanitized body (explicit catch, defense-in-depth over Hapi\'s own default)', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     const s = Hapi.server();
     server = s;
     s.route({
@@ -171,6 +172,9 @@ describe('vali-valid/server/hapi', () => {
       handler: () => ({ unreachable: true }),
     });
     const res = await s.inject({ method: 'POST', url: '/users-flaky', payload: { name: 'Alice' } });
+    consoleError.mockRestore();
     expect(res.statusCode).toBe(500);
+    expect(res.result).toEqual({ error: 'Internal validation error' });
+    expect(JSON.stringify(res.result)).not.toMatch(/db connection refused/);
   });
 });

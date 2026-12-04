@@ -1,4 +1,4 @@
-import { validateSources, toProblemDetails, PROBLEM_DETAILS_CONTENT_TYPE, type ValidationSources, type ProblemDetailsOptions } from '../core';
+import { validateSources, toProblemDetails, logAndSanitizeServerError, PROBLEM_DETAILS_CONTENT_TYPE, type ValidationSources, type ProblemDetailsOptions } from '../core';
 
 /** Structural Fastify `FastifyRequest` shape — zero runtime dependency, same reasoning as the
  * Express adapter's `ExpressLikeRequest`. */
@@ -54,7 +54,18 @@ export function validate(sources: ValidationSources, options?: ValidateOptions) 
     if (sources.query) raw.query = request.query;
     if (sources.params) raw.params = request.params;
     if (sources.headers) raw.headers = request.headers;
-    const outcome = await validateSources(sources, raw);
+    // Post-review fix (silent-failure-hunter, second pass): Fastify IS async-native (a rejection
+    // here would otherwise reach Fastify's own error handler without hanging), but its DEFAULT
+    // error handler serializes the thrown error's message straight into the response body
+    // UNCONDITIONALLY (confirmed empirically, regardless of NODE_ENV) — responding directly with
+    // the same sanitized shape the raw Node adapter uses avoids depending on that default.
+    let outcome;
+    try {
+      outcome = await validateSources(sources, raw);
+    } catch (err) {
+      reply.status(500).send(logAndSanitizeServerError(err));
+      return;
+    }
     if (!outcome.success) {
       if (options?.problemDetails) {
         reply.header?.('Content-Type', PROBLEM_DETAILS_CONTENT_TYPE);

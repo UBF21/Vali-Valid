@@ -1,4 +1,4 @@
-import { validateSources, toProblemDetails, PROBLEM_DETAILS_CONTENT_TYPE, type ValidationSources, type ProblemDetailsOptions } from '../core';
+import { validateSources, toProblemDetails, logAndSanitizeServerError, PROBLEM_DETAILS_CONTENT_TYPE, type ValidationSources, type ProblemDetailsOptions } from '../core';
 
 /** Structural Koa `Context` shape — deliberately NOT imported from the `koa` package (this file
  * has zero runtime dependencies). Koa itself doesn't parse the body (that's `koa-bodyparser`'s
@@ -48,7 +48,18 @@ export function validate(sources: ValidationSources, options?: ValidateOptions) 
     if (sources.query) raw.query = ctx.query;
     if (sources.params) raw.params = ctx.params;
     if (sources.headers) raw.headers = ctx.headers;
-    const outcome = await validateSources(sources, raw);
+    // Post-review fix (silent-failure-hunter, second pass): Koa composes async middleware with
+    // its own try/catch and already defaults to a generic message on an uncaught rejection
+    // (confirmed empirically) — this explicit catch is defense-in-depth, logging the real error
+    // via the shared helper instead of relying on that default behavior holding across versions.
+    let outcome;
+    try {
+      outcome = await validateSources(sources, raw);
+    } catch (err) {
+      ctx.status = 500;
+      ctx.body = logAndSanitizeServerError(err);
+      return;
+    }
     if (!outcome.success) {
       ctx.status = 400;
       if (options?.problemDetails) {

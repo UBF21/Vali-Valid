@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { validateSources, toProblemDetails, PROBLEM_DETAILS_CONTENT_TYPE, type ValidationSources, type ValidationOutcome, type ProblemDetailsOptions } from '../core';
+import { validateSources, toProblemDetails, logAndSanitizeServerError, PROBLEM_DETAILS_CONTENT_TYPE, type ValidationSources, type ValidationOutcome, type ProblemDetailsOptions } from '../core';
 import { queryParamsFromSearchParams } from '../../queryparams/index';
 
 /** Default cap on a request body's size — same ballpark as Express's own `json()` body-parser
@@ -142,16 +142,7 @@ export function withValidation(
     try {
       outcome = await validateSources(sources, { body, query, params: sources.params ? params : undefined, headers });
     } catch (err) {
-      // Post-review fix (silent-failure-hunter, second pass): catching here consumes the
-      // exception completely — it does NOT propagate to a process-level `unhandledRejection`/
-      // `uncaughtException` handler (a prior version of this comment incorrectly claimed it did).
-      // Without logging it somewhere, an infra failure inside a user's async `.refine()` (see
-      // core.ts) would become invisible to the operator: the client correctly gets a generic
-      // message (the real error may carry infra detail that must not leak to an unauthenticated
-      // caller), but nobody could ever diagnose what actually failed. `console.error` is the
-      // minimum defensible floor for a zero-runtime-deps library that can't impose a logger.
-      console.error('[vali-valid] validateSources() threw during request validation:', err);
-      sendJson(res, 500, { error: 'Internal validation error' });
+      sendJson(res, 500, logAndSanitizeServerError(err));
       return;
     }
     if (!outcome.success) {

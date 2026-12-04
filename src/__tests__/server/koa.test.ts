@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import Koa from 'koa';
 import bodyParser from 'koa-bodyparser';
 import Router from '@koa/router';
@@ -142,8 +142,15 @@ describe('vali-valid/server/koa', () => {
     expect(res.body).toEqual({ data: { password: 'longenough' }, warnings: { body: { password: ['Weak (no uppercase)'] } } });
   });
 
-  it('an async refine that throws resolves to a 500 instead of hanging (Koa composes async middleware with its own try/catch, confirms it actually catches the rejection)', async () => {
-    const res = await request(buildApp()).post('/users-flaky').send({ name: 'Alice' });
-    expect(res.status).toBe(500);
+  it('an async refine that throws responds 500 with a sanitized body (explicit catch, defense-in-depth over Koa\'s own default)', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const res = await request(buildApp()).post('/users-flaky').send({ name: 'Alice' });
+      expect(res.status).toBe(500);
+      expect(res.body).toEqual({ error: 'Internal validation error' });
+      expect(res.text).not.toMatch(/db connection refused/);
+    } finally {
+      consoleError.mockRestore();
+    }
   });
 });

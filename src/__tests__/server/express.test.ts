@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import express from 'express';
 import request from 'supertest';
 import { validate } from '../../server/express';
@@ -138,8 +138,15 @@ describe('vali-valid/server/express', () => {
     expect(res.body).toEqual({ data: { password: 'longenough' }, warnings: { body: { password: ['Weak (no uppercase)'] } } });
   });
 
-  it('an async refine that throws reaches next(err) instead of hanging the request (Express <5 has no automatic rejection forwarding)', async () => {
-    const res = await request(buildApp()).post('/users-flaky').send({ name: 'Alice' });
-    expect(res.status).toBe(500);
+  it('an async refine that throws responds 500 with a sanitized body, not Express\'s default handler leaking the real error (Express <5 has no automatic rejection forwarding, and its default error page serializes the raw error unless NODE_ENV=production + custom middleware)', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const res = await request(buildApp()).post('/users-flaky').send({ name: 'Alice' });
+      expect(res.status).toBe(500);
+      expect(res.body).toEqual({ error: 'Internal validation error' });
+      expect(res.text).not.toMatch(/db connection refused/);
+    } finally {
+      consoleError.mockRestore();
+    }
   });
 });

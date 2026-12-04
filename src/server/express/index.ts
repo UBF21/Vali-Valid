@@ -1,4 +1,4 @@
-import { validateSources, toProblemDetails, PROBLEM_DETAILS_CONTENT_TYPE, type ValidationSources, type ProblemDetailsOptions } from '../core';
+import { validateSources, toProblemDetails, logAndSanitizeServerError, PROBLEM_DETAILS_CONTENT_TYPE, type ValidationSources, type ProblemDetailsOptions } from '../core';
 
 /** Structural Express `Request` shape — deliberately NOT imported from the `express` package
  * (this file has zero runtime dependencies). Matches the real Express `Request` object's shape
@@ -57,18 +57,22 @@ export function validate(sources: ValidationSources, options?: ValidateOptions) 
     if (sources.query) raw.query = req.query;
     if (sources.params) raw.params = req.params;
     if (sources.headers) raw.headers = req.headers;
-    // Post-review fix (silent-failure-hunter): Express 4.x (still the dominant major in
-    // production) does NOT auto-forward an async middleware's rejection to `next(err)` — that
+    // Post-review fix (silent-failure-hunter, 2 passes): Express 4.x (still the dominant major
+    // in production) does NOT auto-forward an async middleware's rejection to `next(err)` — that
     // only became native in Express 5. Without this try/catch, an async `.refine()` that throws
-    // for an infrastructure reason (see core.ts) would be an unhandled rejection on Express <5:
-    // the request hangs with no response ever sent, same defect already fixed for the raw Node
-    // adapter. `next(err)` is the idiomatic Express way to hand an error to its own error
-    // middleware, and works correctly on every Express major.
+    // for an infrastructure reason (see core.ts) would be an unhandled rejection on Express <5.
+    // A first version of this fix called `next(err)` — correct for NOT hanging, but confirmed
+    // empirically to still leak the real error: Express's own DEFAULT error handler serializes
+    // the thrown error's message/stack into the response body unless `NODE_ENV=production` AND
+    // the app registers its own error middleware — neither of which this library can assume.
+    // Responding directly with the same sanitized shape the raw Node adapter uses sidesteps
+    // Express's default handler entirely, so the safe behavior doesn't depend on the consuming
+    // app's configuration.
     let outcome;
     try {
       outcome = await validateSources(sources, raw);
     } catch (err) {
-      next(err);
+      res.status(500).json(logAndSanitizeServerError(err));
       return;
     }
     if (!outcome.success) {

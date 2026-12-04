@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import Fastify from 'fastify';
 import { validate } from '../../server/fastify';
 import { object } from '../../schemas/object';
@@ -145,9 +145,16 @@ describe('vali-valid/server/fastify', () => {
     expect(res.json()).toEqual({ data: { password: 'longenough' }, warnings: { body: { password: ['Weak (no uppercase)'] } } });
   });
 
-  it('an async refine that throws resolves to a 500 instead of hanging (Fastify is async-native, confirms it actually catches the rejection)', async () => {
-    const app = buildApp();
-    const res = await app.inject({ method: 'POST', url: '/users-flaky', payload: { name: 'Alice' } });
-    expect(res.statusCode).toBe(500);
+  it('an async refine that throws responds 500 with a sanitized body, not Fastify\'s default handler leaking the real error (confirmed to leak unconditionally otherwise)', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const app = buildApp();
+      const res = await app.inject({ method: 'POST', url: '/users-flaky', payload: { name: 'Alice' } });
+      expect(res.statusCode).toBe(500);
+      expect(res.json()).toEqual({ error: 'Internal validation error' });
+      expect(res.body).not.toMatch(/db connection refused/);
+    } finally {
+      consoleError.mockRestore();
+    }
   });
 });

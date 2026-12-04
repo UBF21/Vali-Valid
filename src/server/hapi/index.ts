@@ -1,4 +1,4 @@
-import { validateSources, toProblemDetails, PROBLEM_DETAILS_CONTENT_TYPE, type ValidationSources, type ProblemDetailsOptions } from '../core';
+import { validateSources, toProblemDetails, logAndSanitizeServerError, PROBLEM_DETAILS_CONTENT_TYPE, type ValidationSources, type ProblemDetailsOptions } from '../core';
 
 /** Structural Hapi `Request` shape — deliberately NOT imported from the `@hapi/hapi` package
  * (this file has zero runtime dependencies). Hapi parses JSON payloads itself (no extra
@@ -58,7 +58,16 @@ export function validate(sources: ValidationSources, options?: ValidateOptions) 
     if (sources.query) raw.query = request.query;
     if (sources.params) raw.params = request.params;
     if (sources.headers) raw.headers = request.headers;
-    const outcome = await validateSources(sources, raw);
+    // Post-review fix (silent-failure-hunter, second pass): Hapi catches a rejected lifecycle
+    // method natively and already defaults to a generic message (confirmed empirically) — this
+    // explicit catch is defense-in-depth, logging the real error via the shared helper instead
+    // of relying on that default behavior holding across versions.
+    let outcome;
+    try {
+      outcome = await validateSources(sources, raw);
+    } catch (err) {
+      return h.response(logAndSanitizeServerError(err)).code(500).takeover();
+    }
     if (!outcome.success) {
       if (options?.problemDetails) {
         const res = h.response(toProblemDetails(outcome.errors, options.problemDetails, outcome.warnings)).code(400);

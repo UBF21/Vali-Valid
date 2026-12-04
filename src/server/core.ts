@@ -117,3 +117,17 @@ export async function validateSources(sources: ValidationSources, raw: RawSource
   if (Object.keys(errors).length > 0) return { success: false, errors, ...warningsField };
   return { success: true, data, ...warningsField };
 }
+
+/** Logs `err` (the real detail — may carry infra detail like a DB host, an internal message)
+ * and returns the fixed, generic message every adapter sends to an HTTP caller instead — see
+ * `validateSources()`'s doc above for why that exception isn't swallowed into a validation
+ * failure in the first place. `console.error` is the floor for a zero-runtime-deps library that
+ * can't impose a logger; every adapter calls this from its OWN catch so the sanitized message is
+ * actually what reaches the client, instead of trusting each framework's default error handler
+ * (several of which — confirmed empirically — serialize the raw error message/stack to the
+ * response by default: Fastify unconditionally, Express unless `NODE_ENV=production` AND a
+ * custom error middleware is registered). */
+export function logAndSanitizeServerError(err: unknown): { error: string } {
+  console.error('[vali-valid] validateSources() threw during request validation:', err);
+  return { error: 'Internal validation error' };
+}
